@@ -174,6 +174,9 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 .rart img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s}.rart img.on{opacity:1}
 #radioView.idle .rar,#radioView.idle .ral{display:none}
 #radioView:not(.on) .onair b{background:var(--dim);box-shadow:none;animation:none}
+.disp{display:none;color:var(--dim);font-size:13px}
+#radioView.mute-only #rPlay,#radioView.mute-only #rMute,#radioView.mute-only #rVol{display:none}
+#radioView.mute-only .disp{display:inline}
 .mutebtn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
 .mutebtn.off{color:var(--dim)}
 .genres button span{margin-left:6px;color:var(--dim);font-size:11px}
@@ -197,6 +200,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
         <button class="pp" id="rPlay" aria-label="Play"></button>
         <button class="mutebtn" id="rMute" aria-label="Mute (only for you)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="x" d="M16 9l6 6M22 9l-6 6" style="display:none"/></svg></button>
         <input type="range" id="rVol" min="0" max="100" value="80" aria-label="Volume (only for you)">
+        <span class="disp" id="rDisp">🔈 Display only · the sound plays from your speaker rezzer</span>
         <span class="sp"></span><button class="rbtn" id="openSta">Stations</button></div>
     </div>
   </div>
@@ -362,6 +366,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
       <button data-p="cleanup">Cleanup</button>
       <button data-p="admins">Admins</button>
       <button data-p="log">Activity log</button>
+      <button data-p="speaker">Speaker</button>
       <button class="close" id="closeSet">✕ Close</button>
     </nav>
     <div class="pane" id="pane"></div>
@@ -389,7 +394,7 @@ const S = {
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-14.3';
+const PAGE_VER = '2026-12-14.4';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -431,6 +436,8 @@ function load(){
     S.entries = (d.items||[]).map(([n,g,st,w,li,left,pic]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left, pic: pic||''}));
     S.cleanup = d.cleanup==null ? 2 : d.cleanup;
     S.scenes = d.scenes || [];
+    S.speaker = d.speaker !== 0;
+    if(window.radioSpeaker) radioSpeaker(S.speaker);
     if(d.radio != null && window.radioSet) radioSet(d.radio);
     if(d.theme && d.theme !== look()) applyLook(d.theme);      // shared look, set from any screen
     S.lu = d.lu; S.lm = d.lm;
@@ -650,6 +657,8 @@ const panes={
     ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
   cleanup:()=>`<h3>Cleanup</h3><p>What visitors rez through SceneRez is derezzed after this long (checked every 30 minutes, never while someone sits on it). Your and your admins' rezzes are never cleaned up. Admins are set in Settings → Admins.</p><div class="opts">
     ${[[0,'Off'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours'],[8,'8 hours']].map(([v,t])=>`<button class="opt" data-clean="${v}" aria-checked="${(S.cleanup??2)==v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  speaker:()=>`<h3>Speaker</h3><p>When several rezzers share the radio, let one of them play the sound. The others still show the station, song and equaliser, without an echo. Only this rezzer changes here.</p><div class="opts">
+    ${[[1,'Plays sound','This rezzer is a speaker'],[0,'Display only','Shows the radio, makes no sound']].map(([v,t,d])=>`<button class="opt" data-spk="${v}" aria-checked="${(S.speaker!==false?1:0)===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
   log:()=>`<h3>Activity log</h3><p>The last 50 rezzes and derezzes, newest first. "Someone" is a screen tap without the PIN.</p>
     <button class="btn ghost" id="logRefresh" style="margin-bottom:10px">Refresh</button>
     <div class="logl">${S.log==null?'<p>Loading…</p>':(S.log.slice().reverse().map(([t,x])=>`<div><small>${ago(S.logNow-t)}</small>${esc(x)}</div>`).join('')||'<p>Nothing logged yet.</p>')}</div>`,
@@ -696,6 +705,7 @@ $('pane').addEventListener('click',ev=>{
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){ toast("That isn't a UUID"); return; }
       cmd('admin', v.toLowerCase(), 'Checking that UUID…'); $('auuid').value=''; setTimeout(loadAdmins, 2500); setTimeout(loadAdmins, 6000); }
     else if(t.id==='logRefresh') loadLog();
+    else if(t.dataset.spk!=null) cmd('speaker', t.dataset.spk, t.dataset.spk==='1' ? 'This rezzer plays the sound' : 'Display only – no sound from this rezzer');
     else if(t.dataset.adm){ cmd('unadmin', t.dataset.adm, 'Admin removed'); setTimeout(loadAdmins, 1200); }
     else if(t.dataset.shape) cmd('shape', t.dataset.shape, 'Screen shape changed – the screen reloads');
     else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
@@ -718,6 +728,7 @@ $('pane').addEventListener('click',ev=>{
   if(t.dataset.clean!=null){ S.cleanup=+t.dataset.clean; drawSet(); }
   if(t.id==='addAdm'){ const v=$('auuid').value.trim(); if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("That isn't a UUID"); return; } S.admins.push([v,'New admin']); drawSet(); toast('Admin added'); }
   if(t.id==='logRefresh') loadLog();
+  if(t.dataset.spk!=null){ S.speaker = t.dataset.spk==='1'; if(window.radioSpeaker) radioSpeaker(S.speaker); drawSet(); }
   if(t.dataset.adm){ S.admins=S.admins.filter(a=>a[0]!==t.dataset.adm); drawSet(); toast('Admin removed'); }
   if(t.dataset.shape){ S.shape=t.dataset.shape; drawSet(); toast('Screen shape: '+t.dataset.shape); }
   if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
@@ -758,7 +769,7 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
 {
   const app = $('app'), rv = $('radioView'), mR = $('mRez'), mA = $('mRadio');
   const a1 = $('rA1'), a2 = $('rA2');                     // a1 can be read by the equaliser (CORS), a2 plays any station plainly
-  const R = { name:'', url:'', want:true, plain:false, ws:null, poll:null, title:'', artist:'' };
+  const R = { name:'', url:'', want:true, plain:false, ws:null, poll:null, title:'', artist:'', speaker:true };
   let ctx = null, analyser = null, gain = null, freq = null, live = false;
   const PLAY = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
   const PAUSE = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
@@ -770,9 +781,10 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
 
   const cur = () => R.plain ? a2 : a1;
   const playing = () => !!R.url && !cur().paused;
+  const onAir = () => playing() || (!!R.url && !R.speaker);   // a display-only rezzer is "on air" while the station is set
   function ui(){
-    const on = playing();
-    rv.classList.toggle('on', on); mA.classList.toggle('playing', on);
+    const on = onAir();
+    rv.classList.toggle('on', on); mA.classList.toggle('playing', on); rv.classList.toggle('mute-only', !R.speaker);
     $('rPlay').innerHTML = on ? PAUSE : PLAY; $('rPlay').setAttribute('aria-label', on ? 'Pause' : 'Play');
     $('rState').textContent = !R.url ? 'Radio off' : on ? 'On air' : (R.want ? 'Tap play to listen' : 'Paused');
   }
@@ -820,7 +832,7 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
   // playback: try the readable way first (equaliser follows the music), else play it plainly
   function start(){
     [a1, a2].forEach(a => { a.pause(); a.removeAttribute('src'); a.load(); });
-    if(!R.url || !R.want){ ui(); return; }
+    if(!R.url || !R.want || !R.speaker){ ui(); return; }       // display-only rezzers never make sound
     const a = cur(); a.src = R.url;
     const p = a.play(); if(p && p.catch) p.catch(() => ui());
     ui();
@@ -838,7 +850,7 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
   });
   addEventListener('pointerdown', () => {                // browsers only start sound after a click: the first tap anywhere does it
     if(ctx && ctx.state === 'suspended') ctx.resume();
-    if(R.url && R.want && cur().paused) cur().play().catch(()=>{});
+    if(R.url && R.want && R.speaker && cur().paused) cur().play().catch(()=>{});
   }, true);
   $('rPlay').onclick = e => { e.stopPropagation(); if(!R.url){ openList(); return; }
     if(playing()){ R.want = false; cur().pause(); } else { R.want = true; if(cur().getAttribute('src')) cur().play().catch(()=>{}); else start(); }
@@ -867,8 +879,9 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
     $('rStation').textContent = name;
     idle(); meta(); start(); drawGrid();
   };
-  window.radioArt = () => playing() && $('rArt').classList.contains('on') ? $('rArt').src : '';
-  window.radioNow = () => playing() ? '♪ ' + (R.title ? (R.artist ? R.title + ' – ' + R.artist : R.title) : R.name) : '';
+  window.radioArt = () => onAir() && $('rArt').classList.contains('on') ? $('rArt').src : '';
+  window.radioSpeaker = on => { if(on === R.speaker) return; R.speaker = on; start(); };
+  window.radioNow = () => onAir() ? '♪ ' + (R.title ? (R.artist ? R.title + ' – ' + R.artist : R.title) : R.name) : '';
   function tune(name, url){
     radioSet(url ? name + '|' + url : '');
     if(LIVE) ask('rs&s=' + encodeURIComponent(url ? name + '|' + url : ''), () => {}, () => toast("Can't reach the rezzer – the station changed here only"));
@@ -935,7 +948,7 @@ document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('t
       }
       return out;
     }
-    const beat = Math.pow(Math.max(0, Math.sin(t*Math.PI*2*1.9)), 6), on = playing() ? 1 : .25;
+    const beat = Math.pow(Math.max(0, Math.sin(t*Math.PI*2*1.9)), 6), on = onAir() ? 1 : .25;
     for(let i = 0; i < NB; i++) out[i] = on * (.2 + .55*Math.exp(-i/12)*(.6+.4*beat) + .22*Math.abs(Math.sin(t*3.7+i*.9))) * (1 - i/NB*.45);
     return out;
   }
