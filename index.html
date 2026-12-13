@@ -37,6 +37,13 @@ header{display:flex;align-items:center;gap:14px;padding:12px 16px;position:relat
 .chips{margin-left:auto;display:flex;gap:8px;align-items:center}
 .chip{padding:7px 12px;border-radius:999px;background:rgba(var(--tintR),.06);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .chip b{color:var(--teal);font-weight:600}
+.land{display:flex;align-items:center;gap:8px}
+.land:empty,.land.none{display:none}
+.lbar{width:54px;height:6px;border-radius:6px;background:rgba(var(--tintR),.12);overflow:hidden;display:block}
+.lbar i{display:block;height:100%;width:0;border-radius:6px;background:var(--teal);transition:width .4s}
+.land.tight .lbar i{background:var(--amber)}
+.land.tight #landTxt{color:var(--amber)}
+.li{font-size:12px;color:var(--dim);white-space:nowrap}
 .gear{width:44px;height:44px;border-radius:12px;background:rgba(var(--tintR),.07);border:1px solid var(--line);display:grid;place-items:center}
 .gear:hover{background:rgba(var(--tintR),.12)}
 .dall{height:48px;padding:0 14px;border-radius:12px;text-align:left;background:rgba(var(--c1R),.16);color:var(--red);border:1px solid rgba(var(--c1R),.35);font-weight:600;font-size:15px;white-space:nowrap}
@@ -73,6 +80,7 @@ header{display:flex;align-items:center;gap:14px;padding:12px 16px;position:relat
   <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#132f47"/><path d="M11 25.5c1.6 2.2 4.6 3.5 8.6 3.5 4.7 0 7.6-2 7.6-5.4 0-3-2.2-4.3-6.7-5.2-3.4-.7-4.4-1.3-4.4-2.6 0-1.4 1.4-2.3 3.6-2.3 2.4 0 4 .9 5 2.4" fill="none" stroke="#7fd3e0" stroke-width="3.2" stroke-linecap="round"/><circle cx="29.5" cy="11" r="3" fill="#e0875a"/></svg>
   <div class="title"><h1>SceneRez</h1><p id="rezName">Boat rezzer</p></div>
   <div class="chips">
+    <span class="chip land" id="landChip" title="Land impact used / allowed"><span id="landTxt"></span><i class="lbar"><i id="landFill"></i></i></span>
     <span class="chip" id="outChip"></span>
     <span class="chip" id="modeChip"></span>
     <div class="thm"><button class="thbtn" id="thBtn" aria-haspopup="listbox" aria-expanded="false"><i class="sw" id="thSw"></i><span id="thName">Harbour night</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -262,12 +270,13 @@ const sample = [
  ["Wall art",3],["Pool lounge set",6],["Bowling lane",4],["Dock lights",8]
 ];
 const S = {
-  entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27})),
+  entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27, li: [34,28,41,22,37,30,26,45,12,18][i%10]})),
+  lu: 812, lm: 1250,
   tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-13.4';
+const PAGE_VER = '2026-12-13.5';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -305,7 +314,9 @@ function cmd(c, v, msg){                 // a Settings action, carried out by th
 function load(){
   ask('list', d => {
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
-    S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
+    S.entries = (d.items||[]).map(([n,g,st,w,li]) => ({n, g, st, warn: !!w, li: li||0}));
+    S.lu = d.lu; S.lm = d.lm;
+    if(d.msg && d.msg !== S.msg){ if(S.msg !== undefined) toast(d.msg.slice(d.msg.indexOf('|')+1)); S.msg = d.msg; }
     S.loaded = true;
     S.access = d.access || 'owner'; S.shape = d.shape || '2:1'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
     if($('setOv').classList.contains('show') && cur!=='name' && cur!=='pin') drawSet();   // don't wipe a half-typed field
@@ -316,7 +327,8 @@ function load(){
 }
 function poll(){
   if(!S.loaded){ load(); return; }
-  ask('v', d => { if(d.v !== S.ver) load(); else if(!reachable){ reachable = true; toast('Connected to the rezzer'); } },
+  ask('v', d => { if(d.lm && (d.lu !== S.lu || d.lm !== S.lm)){ S.lu=d.lu; S.lm=d.lm; renderLand(); }
+    if(d.v !== S.ver) load(); else if(!reachable){ reachable = true; toast('Connected to the rezzer'); } },
     () => { if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
 }
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -329,7 +341,18 @@ function view(){
 }
 function key(){ return S.q.trim()? 'q' : S.tab }
 
+function renderLand(){
+  const c=$('landChip');
+  if(!S.lm){ c.classList.add('none'); return; }
+  c.classList.remove('none');
+  const used=S.lu||0, free=S.lm-used, pct=Math.min(100,Math.round(used/S.lm*100));
+  $('landTxt').textContent=`LI ${used.toLocaleString()} / ${S.lm.toLocaleString()}`;
+  $('landFill').style.width=pct+'%';
+  c.classList.toggle('tight', pct>=90);
+  c.title=`Land impact: ${used} used, ${free} free`;
+}
 function render(){
+  renderLand();
   const out=S.entries.filter(e=>e.st).length;
   $('outChip').innerHTML=`<b>${out}</b> out of ${S.entries.length}`;
   $('modeChip').textContent= S.mode==='one' ? 'Mode: One at a time' : S.mode==='all' ? 'Mode: All' : 'Mode: –';
@@ -351,7 +374,7 @@ function render(){
     return `<button class="row ${cls}" data-i="${idx}">
       <i class="dot"></i><span class="num">${start+i+1}</span>
       <span class="nm"><span>${esc(e.n)}</span></span>
-      ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items</span>`:'<span></span>')}
+      ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items${e.li?' · LI '+e.li:''}</span>`:(e.li?`<span class="li">LI ${e.li}</span>`:'<span></span>'))}
       <span class="act">${e.st===1?'Derez':e.st===2?'Complete':'Rez'}</span></button>`}).join('')
     : `<div class="empty">${LIVE && !S.loaded ? esc(S.status||'Connecting to the rezzer…') : 'Nothing here'+(S.q?' – try another search':'')+'.'}</div>`;
   $('rows').scrollTop = same ? keep : 0;                     // keep the scroll spot after a rez
