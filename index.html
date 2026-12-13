@@ -122,7 +122,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 .lhead strong{color:var(--ink);font:600 15px "Space Grotesk",sans-serif}
 .rows{display:grid;grid-auto-rows:48px;align-content:start;gap:6px;min-height:0;overflow-y:auto;padding-right:8px;scrollbar-width:thin;scrollbar-color:rgba(var(--accR),.45) transparent}
 .rows::-webkit-scrollbar{width:8px}.rows::-webkit-scrollbar-thumb{background:rgba(var(--accR),.4);border-radius:8px}.rows::-webkit-scrollbar-track{background:rgba(var(--tintR),.04);border-radius:8px}
-.row{display:grid;grid-template-columns:26px 34px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:0 10px 0 12px;border-radius:12px;background:rgba(var(--tintR),.035);border:1px solid transparent;text-align:left;min-height:44px;transition:background .15s,border-color .15s}
+.row{display:grid;grid-template-columns:26px 46px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:0 10px 0 12px;border-radius:12px;background:rgba(var(--tintR),.035);border:1px solid transparent;text-align:left;min-height:44px;transition:background .15s,border-color .15s}
 .row:hover{background:rgba(var(--tintR),.07)}
 .row.out{background:linear-gradient(90deg,rgba(var(--accR),.14),rgba(var(--accR),.03));border-color:rgba(var(--accR),.35)}
 .row.busy{opacity:.55;pointer-events:none}
@@ -130,6 +130,9 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 .out .dot{border-color:var(--teal);background:var(--teal);box-shadow:0 0 10px var(--teal)}
 .part .dot{border-color:var(--teal);background:linear-gradient(90deg,var(--teal) 50%,transparent 50%)}
 .num{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.th{width:46px;height:34px;border-radius:6px;object-fit:cover;display:block;cursor:zoom-in;background:rgba(var(--tintR),.08)}
+#picOv img{max-width:min(90vw,640px);max-height:80vh;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#picOv .cap{margin-top:10px;font-weight:600;text-align:center}
 .nm{overflow:hidden;white-space:nowrap;font-weight:500}
 .nm span{display:inline-block;padding-right:40px}
 .nm.mq span{animation:mq var(--t) linear infinite;animation-delay:1.5s}
@@ -242,6 +245,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
   #dallBtn{grid-column:1/-1}
 }
 </style>
+<div class="overlay" id="picOv" style="flex-direction:column"><img alt=""><div class="cap"></div></div>
 <div class="overlay" id="setOv">
   <div class="set glass" role="dialog" aria-label="Settings">
     <nav class="side" id="side">
@@ -283,7 +287,7 @@ const S = {
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-13.9';
+const PAGE_VER = '2026-12-13.10';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -322,7 +326,7 @@ function load(){
   ask('list', d => {
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
     S.loadedAt = Date.now();
-    S.entries = (d.items||[]).map(([n,g,st,w,li,left]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left}));
+    S.entries = (d.items||[]).map(([n,g,st,w,li,left,pic]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left, pic: pic||''}));
     S.cleanup = d.cleanup==null ? 2 : d.cleanup;
     S.scenes = d.scenes || [];
     if(d.theme && d.theme !== look()) applyLook(d.theme);      // shared look, set from any screen
@@ -362,6 +366,11 @@ function renderLand(){
   c.classList.toggle('tight', pct>=90);
   c.title=`Land impact: ${used} used, ${free} free`;
 }
+const PIC = k => `https://picture-service.secondlife.com/${k}/256x192.jpg`;
+function thumb(k, n, num){                 // a picture if the rezzer has a snapshot named like the entry, else the number
+  return k ? `<img class="th" src="${PIC(k)}" data-pic="${k}" data-cap="${esc(n)}" alt="" loading="lazy" onerror="this.outerHTML='<span class=num>${num}</span>'">`
+           : `<span class="num">${num}</span>`;
+}
 function leftText(e){                     // minutes until cleanup, counted down on this screen
   if(e.left==null || e.left<0 || e.st!==1 && e.st!==2) return '';
   const m = Math.max(0, Math.round(e.left - (Date.now()-(S.loadedAt||Date.now()))/60000));
@@ -386,8 +395,8 @@ function render(){
     $('listTitle').textContent='Scenes';
     $('listSub').textContent=sc.length+' '+(sc.length===1?'scene':'scenes')+' · Switch derezzes everything else first';
     const keep=$('rows').scrollTop, same=render.k==='c'; render.k='c';
-    $('rows').innerHTML = sc.length ? sc.map(([n,c],i)=>`<div class="row scrow">
-      <i class="dot"></i><span class="num">${i+1}</span><span class="nm"><span>${esc(n)}</span></span>
+    $('rows').innerHTML = sc.length ? sc.map(([n,c,pic],i)=>`<div class="row scrow">
+      <i class="dot"></i>${thumb(pic, n, i+1)}<span class="nm"><span>${esc(n)}</span></span>
       <span class="li">${c} objects</span>
       <span class="scb"><button class="act" data-sc="${i}" data-h="rez">Rez</button><button class="act ghost" data-sc="${i}" data-h="switch">Switch</button><button class="act ghost" data-sc="${i}" data-h="derez">Derez</button></span></div>`).join('')
       : '<div class="empty">No scenes yet. Save one from the touch menu: Scenes → Save now.</div>';
@@ -405,7 +414,7 @@ function render(){
   $('rows').innerHTML = items.length ? items.map((e,i)=>{
     const idx=S.entries.indexOf(e), cls=e.st===1?'out':e.st===2?'out part':'';
     return `<button class="row ${cls}" data-i="${idx}">
-      <i class="dot"></i><span class="num">${start+i+1}</span>
+      <i class="dot"></i>${thumb(e.pic, e.n, start+i+1)}
       <span class="nm"><span>${esc(e.n)}</span></span>
       ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items${e.li?' · LI '+e.li:''}${leftText(e)?' · '+leftText(e):''}</span>`:((e.li||leftText(e))?`<span class="li">${[e.li?'LI '+e.li:'',leftText(e)].filter(Boolean).join(' · ')}</span>`:'<span></span>'))}
       <span class="act">${e.st===1?'Derez':e.st===2?'Complete':'Rez'}</span></button>`}).join('')
@@ -423,6 +432,8 @@ function marquee(){
 
 /* ---- list events ---- */
 $('rows').addEventListener('click', ev=>{
+  const im=ev.target.closest('[data-pic]');
+  if(im){ const o=$('picOv'); o.querySelector('img').src=PIC(im.dataset.pic).replace('256x192','512x384'); o.querySelector('.cap').textContent=im.dataset.cap; o.classList.add('show'); return; }
   const b=ev.target.closest('[data-sc]');
   if(b){
     const n=S.scenes[+b.dataset.sc][0], h=b.dataset.h, word={rez:'Rezzing',switch:'Switching to',derez:'Derezzing'}[h];
@@ -564,6 +575,7 @@ function loadAdmins(){
   ask('do&tok=' + encodeURIComponent(tok) + '&c=admins&s=', r => { if(r.admins){ S.admins=r.admins; if(cur==='admins') drawSet(); } });
 }
 $('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); if(p==='admins') loadAdmins(); if(p==='log') loadLog(); } });
+$('picOv').onclick=()=>$('picOv').classList.remove('show');
 $('closeSet').onclick=()=>{ $('setOv').classList.remove('show'); if(LIVE && tok){ cmd('lock',''); tok=''; } };
 $('pane').addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
