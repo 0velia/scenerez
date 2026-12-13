@@ -179,9 +179,9 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 
 <style>
 .set{width:min(860px,100%);height:min(440px,100%);display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden}
-.side{padding:14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
-.side h2{padding:4px 6px 10px}
-.side button{height:42px;border-radius:10px;text-align:left;padding:0 12px;font-weight:500;background:rgba(var(--tintR),.04)}
+.side{padding:12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;overflow-y:auto;min-height:0}
+.side h2{padding:2px 6px 6px}
+.side button{height:34px;flex-shrink:0;border-radius:10px;text-align:left;padding:0 12px;font-weight:500;background:rgba(var(--tintR),.04)}
 .side button[aria-current=true]{background:var(--teal2);box-shadow:inset 0 0 0 1px rgba(var(--accR),.45)}
 .side .close{margin-top:auto;color:var(--dim)}
 .pane{padding:18px 20px;overflow:auto}
@@ -249,6 +249,8 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
       <button data-p="pin">Change PIN</button>
       <button data-p="name">Rezzer name</button>
       <button data-p="shape">Screen shape</button>
+      <button data-p="cleanup">Cleanup</button>
+      <button data-p="admins">Admins</button>
       <button class="close" id="closeSet">✕ Close</button>
     </nav>
     <div class="pane" id="pane"></div>
@@ -270,13 +272,13 @@ const sample = [
  ["Wall art",3],["Pool lounge set",6],["Bowling lane",4],["Dock lights",8]
 ];
 const S = {
-  entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27, li: [34,28,41,22,37,30,26,45,12,18][i%10]})),
-  lu: 812, lm: 1250,
+  entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27, li: [34,28,41,22,37,30,26,45,12,18][i%10], left: i===15?80:(i===31?35:-1)})),
+  lu: 812, lm: 1250, cleanup: 2, loadedAt: Date.now(),
   tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-13.5';
+const PAGE_VER = '2026-12-13.7';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -314,12 +316,14 @@ function cmd(c, v, msg){                 // a Settings action, carried out by th
 function load(){
   ask('list', d => {
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
-    S.entries = (d.items||[]).map(([n,g,st,w,li]) => ({n, g, st, warn: !!w, li: li||0}));
+    S.loadedAt = Date.now();
+    S.entries = (d.items||[]).map(([n,g,st,w,li,left]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left}));
+    S.cleanup = d.cleanup==null ? 2 : d.cleanup;
     S.lu = d.lu; S.lm = d.lm;
     if(d.msg && d.msg !== S.msg){ if(S.msg !== undefined) toast(d.msg.slice(d.msg.indexOf('|')+1)); S.msg = d.msg; }
     S.loaded = true;
     S.access = d.access || 'owner'; S.shape = d.shape || '2:1'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
-    if($('setOv').classList.contains('show') && cur!=='name' && cur!=='pin') drawSet();   // don't wipe a half-typed field
+    if($('setOv').classList.contains('show') && cur!=='name' && cur!=='pin' && cur!=='admins') drawSet();   // don't wipe a half-typed field
     if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
     render();
   }, () => { S.status = "Can't reach the rezzer (" + U.slice(0,40) + "…). Retrying…"; if(!S.loaded) render();
@@ -351,6 +355,12 @@ function renderLand(){
   c.classList.toggle('tight', pct>=90);
   c.title=`Land impact: ${used} used, ${free} free`;
 }
+function leftText(e){                     // minutes until cleanup, counted down on this screen
+  if(e.left==null || e.left<0 || e.st!==1 && e.st!==2) return '';
+  const m = Math.max(0, Math.round(e.left - (Date.now()-(S.loadedAt||Date.now()))/60000));
+  return m>=60 ? `⏱ ${Math.floor(m/60)}h ${m%60}m` : `⏱ ${m}m`;
+}
+setInterval(()=>{ if(S.entries.some(e=>e.left>=0)) render(); }, 60000);
 function render(){
   renderLand();
   const out=S.entries.filter(e=>e.st).length;
@@ -374,7 +384,7 @@ function render(){
     return `<button class="row ${cls}" data-i="${idx}">
       <i class="dot"></i><span class="num">${start+i+1}</span>
       <span class="nm"><span>${esc(e.n)}</span></span>
-      ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items${e.li?' · LI '+e.li:''}</span>`:(e.li?`<span class="li">LI ${e.li}</span>`:'<span></span>'))}
+      ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items${e.li?' · LI '+e.li:''}${leftText(e)?' · '+leftText(e):''}</span>`:((e.li||leftText(e))?`<span class="li">${[e.li?'LI '+e.li:'',leftText(e)].filter(Boolean).join(' · ')}</span>`:'<span></span>'))}
       <span class="act">${e.st===1?'Derez':e.st===2?'Complete':'Rez'}</span></button>`}).join('')
     : `<div class="empty">${LIVE && !S.loaded ? esc(S.status||'Connecting to the rezzer…') : 'Nothing here'+(S.q?' – try another search':'')+'.'}</div>`;
   $('rows').scrollTop = same ? keep : 0;                     // keep the scroll spot after a rez
@@ -396,7 +406,7 @@ $('rows').addEventListener('click', ev=>{
     if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
     r.classList.add('busy');
     toast((e.st===1 ? 'Derezzing ' : 'Rezzing ') + e.n + '…');
-    ask('t&e=' + encodeURIComponent(e.n), () => { load(); setTimeout(load, 1500); setTimeout(load, 4000); },
+    ask('t&e=' + encodeURIComponent(e.n) + (tok ? '&tok=' + encodeURIComponent(tok) : ''), () => { load(); setTimeout(load, 1500); setTimeout(load, 4000); },
       () => { r.classList.remove('busy'); toast("Can't reach the rezzer – try again"); });
     return;
   }
@@ -424,12 +434,8 @@ $('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>
 function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
 $('dallBtn').onclick=()=>{
   if(!LIVE){ let n=0; S.entries.forEach(e=>{ if(e.st){e.st=0;n++} }); render(); toast(`Derez all: ${n} removed`); return; }
-  const go=()=>cmd('derezall','', 'Derez all done');
-  if(tok){ go(); return; }
-  if(!S.pinset){ toast('No PIN yet – create one with the gear first'); return; }
-  afterUnlock=go; creating=false;
-  $('pinTitle').textContent='Derez all'; $('pinHint').textContent='Enter the PIN to derez everything';
-  typed=''; dots(); $('pinOv').classList.add('show');
+  ask('da' + (tok ? '&tok=' + encodeURIComponent(tok) : ''), () => { toast('Derez all done'); load(); setTimeout(load, 1500); },
+    () => toast("Can't reach the rezzer – try again"));
 };
 $('gearBtn').onclick=()=>{
   afterUnlock=null;
@@ -496,6 +502,11 @@ const panes={
     ${[['one','One at a time','Rezzing an entry derezzes everything else first'],['all','All','Any number can be out']].map(([v,t,d])=>`<button class="opt" data-mode="${v}" aria-checked="${S.mode===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
   security:()=>`<h3>Security</h3><p>Who can use the screen to rez and derez. Settings always needs the PIN.</p><div class="opts">
     ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  cleanup:()=>`<h3>Cleanup</h3><p>What visitors rez through SceneRez is derezzed after this long (checked every 30 minutes, never while someone sits on it). Your and your admins' rezzes are never cleaned up. Admins are set in Settings → Admins.</p><div class="opts">
+    ${[[0,'Off'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours'],[8,'8 hours']].map(([v,t])=>`<button class="opt" data-clean="${v}" aria-checked="${(S.cleanup??2)==v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  admins:()=>`<h3>Admins</h3><p>Admins can always use the rezzer, whatever the Security setting, and what they rez is never cleaned up. Paste an avatar's UUID to add them.</p>
+    <input class="field" id="auuid" maxlength="36" placeholder="Avatar UUID, e.g. 1a2b3c4d-1234-5678-9abc-1234567890ab" spellcheck="false"><button class="btn" id="addAdm">Add admin</button>
+    <div class="opts" style="margin-top:14px">${S.admins==null?'<p>Loading…</p>':(S.admins.map(([k,n])=>`<div class="urow"><span>${esc(n)}</span><button class="btn danger" data-adm="${k}">Remove</button></div>`).join('')||'<p>No admins yet – only you.</p>')}</div>`,
   shape:()=>`<h3>Screen shape</h3><p>Match the shape of the screen this page is shown on, so nothing looks stretched. The layout adapts to any shape.</p><div class="opts">
     ${[['2:1','Wide 2:1','The SceneRez tablet'],['16:10','16:10','Most kiosks and laptops'],['16:9','16:9','TV-style screens'],['4:3','4:3','Classic tablets'],['3:4','Portrait 3:4','Tablet standing upright'],['9:16','Portrait 9:16','Phone-shaped screens'],['auto','Auto','Guess from the screen prim (flat panels)']]
       .map(([v,t,d])=>`<button class="opt" data-shape="${v}" aria-checked="${(S.shape||'2:1')===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
@@ -508,7 +519,11 @@ function drawSet(){
   for(const b of $('side').querySelectorAll('[data-p]')) b.setAttribute('aria-current', b.dataset.p===cur);
   $('pane').innerHTML=panes[cur]();
 }
-$('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); } });
+function loadAdmins(){
+  if(!LIVE){ if(S.admins==null) S.admins=[['k1','CowboyfromTexas Resident']]; if(cur==='admins') drawSet(); return; }
+  ask('do&tok=' + encodeURIComponent(tok) + '&c=admins&s=', r => { if(r.admins){ S.admins=r.admins; if(cur==='admins') drawSet(); } });
+}
+$('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); if(p==='admins') loadAdmins(); } });
 $('closeSet').onclick=()=>{ $('setOv').classList.remove('show'); if(LIVE && tok){ cmd('lock',''); tok=''; } };
 $('pane').addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
@@ -521,6 +536,11 @@ $('pane').addEventListener('click',ev=>{
     else if(t.id==='dall') cmd('derezall','', 'Derez all done');
     else if(t.dataset.mode) cmd('mode', t.dataset.mode, 'Mode changed');
     else if(t.dataset.acc) cmd('access', t.dataset.acc, 'Security changed');
+    else if(t.dataset.clean!=null) cmd('cleanup', t.dataset.clean, 'Cleanup changed');
+    else if(t.id==='addAdm'){ const v=$('auuid').value.trim();
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){ toast("That isn't a UUID"); return; }
+      cmd('admin', v.toLowerCase(), 'Checking that UUID…'); $('auuid').value=''; setTimeout(loadAdmins, 2500); setTimeout(loadAdmins, 6000); }
+    else if(t.dataset.adm){ cmd('unadmin', t.dataset.adm, 'Admin removed'); setTimeout(loadAdmins, 1200); }
     else if(t.dataset.shape) cmd('shape', t.dataset.shape, 'Screen shape changed – the screen reloads');
     else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
     else if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v) cmd('name', v, 'Rezzer renamed'); else toast('Type a name first'); }
@@ -539,6 +559,9 @@ $('pane').addEventListener('click',ev=>{
   if(t.id==='dall'){ let n=0; S.entries.forEach(e=>{ if(e.st){e.st=0;n++} }); toast(`Derez all: ${n} removed`); render(); }
   if(t.dataset.mode){ S.mode=t.dataset.mode; drawSet(); render(); }
   if(t.dataset.acc){ S.access=t.dataset.acc; drawSet(); }
+  if(t.dataset.clean!=null){ S.cleanup=+t.dataset.clean; drawSet(); }
+  if(t.id==='addAdm'){ const v=$('auuid').value.trim(); if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("That isn't a UUID"); return; } S.admins.push([v,'New admin']); drawSet(); toast('Admin added'); }
+  if(t.dataset.adm){ S.admins=S.admins.filter(a=>a[0]!==t.dataset.adm); drawSet(); toast('Admin removed'); }
   if(t.dataset.shape){ S.shape=t.dataset.shape; drawSet(); toast('Screen shape: '+t.dataset.shape); }
   if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
   if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v){ S.name=v; render(); toast('Rezzer renamed'); } }
