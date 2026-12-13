@@ -39,6 +39,8 @@ header{display:flex;align-items:center;gap:14px;padding:12px 16px;position:relat
 .chip b{color:var(--teal);font-weight:600}
 .gear{width:44px;height:44px;border-radius:12px;background:rgba(var(--tintR),.07);border:1px solid var(--line);display:grid;place-items:center}
 .gear:hover{background:rgba(var(--tintR),.12)}
+.dall{height:48px;padding:0 14px;border-radius:12px;text-align:left;background:rgba(var(--c1R),.16);color:var(--red);border:1px solid rgba(var(--c1R),.35);font-weight:600;font-size:15px;white-space:nowrap}
+.dall:hover{background:rgba(var(--c1R),.26)}
 .thm{position:relative}
 .thbtn{height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:12px;background:rgba(var(--tintR),.07);border:1px solid var(--line);font-size:13px;white-space:nowrap}
 .thbtn:hover{background:rgba(var(--tintR),.12)}
@@ -82,6 +84,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 <aside class="glass">
   <button class="tab" id="tabSingles" role="tab">Singles <span id="cntS"></span></button>
   <button class="tab" id="tabGroups" role="tab">Groups <span id="cntG"></span></button>
+  <button class="dall" id="dallBtn">Derez all</button>
   <label class="search" id="searchBox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input id="q" type="search" placeholder="Search names" autocomplete="off" aria-label="Search names"><button class="clr" id="clr" aria-label="Clear search">✕</button></label>
   <div class="legend"><i>●</i> out &nbsp; <i>○</i> stored &nbsp; <i>◐</i> partly<br><i style="color:var(--amber)">⚠</i> original still in world<div class="sample" id="sampleNote">Preview with sample items</div></div>
@@ -331,10 +334,20 @@ $('clr').onclick=e=>{e.preventDefault();S.q='';$('q').value='';render()};
 addEventListener('resize',()=>requestAnimationFrame(marquee));
 
 /* ---- PIN ---- */
-let typed='', creating=false;
+let typed='', creating=false, afterUnlock=null;
 $('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
 function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
+$('dallBtn').onclick=()=>{
+  if(!LIVE){ let n=0; S.entries.forEach(e=>{ if(e.st){e.st=0;n++} }); render(); toast(`Derez all: ${n} removed`); return; }
+  const go=()=>cmd('derezall','', 'Derez all done');
+  if(tok){ go(); return; }
+  if(!S.pinset){ toast('No PIN yet – create one with the gear first'); return; }
+  afterUnlock=go; creating=false;
+  $('pinTitle').textContent='Derez all'; $('pinHint').textContent='Enter the PIN to derez everything';
+  typed=''; dots(); $('pinOv').classList.add('show');
+};
 $('gearBtn').onclick=()=>{
+  afterUnlock=null;
   creating = LIVE && !S.pinset;
   $('pinTitle').textContent = creating ? 'Create a PIN' : 'Settings';
   $('pinHint').textContent = creating ? 'Choose 4 digits. The owner confirms it in Second Life.' : 'Enter the 4-digit PIN';
@@ -343,7 +356,7 @@ $('gearBtn').onclick=()=>{
 function badPin(t){ const d=$('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); typed=''; dots(); if(t) toast(t); }
 $('pad').addEventListener('click',ev=>{
   const k=ev.target.dataset.k; if(!k) return;
-  if(k==='✕'){ $('pinOv').classList.remove('show'); return; }
+  if(k==='✕'){ $('pinOv').classList.remove('show'); afterUnlock=null; return; }
   if(k==='⌫'){ typed=typed.slice(0,-1); dots(); return; }
   if(typed.length<4){ typed+=k; dots(); }
   if(typed.length===4){
@@ -363,7 +376,8 @@ $('pad').addEventListener('click',ev=>{
       return;
     }
     ask('nonce', d => sha(d.n + pin).then(h => ask('unlock&h=' + h, r => {
-      if(r.ok){ tok=r.tok; $('pinOv').classList.remove('show'); openSet(S.storing ? 'store' : 'store'); }
+      if(r.ok){ tok=r.tok; $('pinOv').classList.remove('show');
+        if(afterUnlock){ const f=afterUnlock; afterUnlock=null; f(); } else openSet('store'); }
       else if(r.err==='locked') badPin('Too many wrong PINs – try again in ' + Math.ceil(r.wait/60) + ' min');
       else if(r.err==='nopin') badPin('No PIN yet: touch the rezzer → Settings → PIN');
       else badPin('Wrong PIN');
