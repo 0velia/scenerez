@@ -123,9 +123,9 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 </main>
 
 <style>
-.toast{position:absolute;left:50%;top:92px;z-index:30;transform:translate(-50%,-10px);opacity:0;padding:10px 18px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:14px;transition:.25s;pointer-events:none;max-width:80%}
+.toast{position:absolute;left:50%;bottom:20px;z-index:50;transform:translate(-50%,10px);opacity:0;padding:10px 18px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:14px;transition:.25s;pointer-events:none;max-width:80%}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-.overlay{position:absolute;inset:0;background:rgba(5,14,24,.72);backdrop-filter:blur(6px);display:none;place-items:center;padding:20px}
+.overlay{position:absolute;inset:0;z-index:40;background:rgba(5,14,24,.72);backdrop-filter:blur(6px);display:none;place-items:center;padding:20px}
 .overlay.show{display:grid}
 .pin{width:300px;padding:22px;text-align:center}
 .pin h2,.set h2{margin:0 0 4px;font:700 18px "Space Grotesk",sans-serif}
@@ -224,11 +224,25 @@ function ask(a, done, fail){
   document.head.appendChild(sc);
 }
 let reachable = true;
+async function sha(t){
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+let tok = '';
+function cmd(c, v, msg){                 // a Settings action, carried out by the rezzer
+  ask('do&tok=' + encodeURIComponent(tok) + '&c=' + c + '&s=' + encodeURIComponent(v||''), r => {
+    if(r.err === 'denied'){ tok=''; $('setOv').classList.remove('show'); toast('Settings locked again – enter the PIN'); return; }
+    if(msg) toast(msg);
+    load(); setTimeout(load, 1500);
+  }, () => toast("Can't reach the rezzer – try again"));
+}
 function load(){
   ask('list', d => {
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
     S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
     S.loaded = true;
+    S.access = d.access || 'owner'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
+    if($('setOv').classList.contains('show')) drawSet();
     if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
     render();
   }, () => { S.status = "Can't reach the rezzer (" + U.slice(0,40) + "…). Retrying…"; if(!S.loaded) render();
@@ -319,28 +333,43 @@ addEventListener('resize',()=>requestAnimationFrame(marquee));
 let typed='';
 $('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
 function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
-$('gearBtn').onclick=()=>{ if(LIVE){ toast('Settings come in a later step'); return; } typed='';dots();$('pinOv').classList.add('show')};
+$('gearBtn').onclick=()=>{
+  if(LIVE && !S.pinset){ toast('No PIN yet: touch the rezzer → Settings → PIN'); return; }
+  typed='';dots();$('pinOv').classList.add('show');
+};
+function badPin(t){ const d=$('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); typed=''; dots(); if(t) toast(t); }
 $('pad').addEventListener('click',ev=>{
   const k=ev.target.dataset.k; if(!k) return;
   if(k==='✕'){ $('pinOv').classList.remove('show'); return; }
   if(k==='⌫'){ typed=typed.slice(0,-1); dots(); return; }
   if(typed.length<4){ typed+=k; dots(); }
   if(typed.length===4){
-    setTimeout(()=>{
-      if(typed===S.pin){ $('pinOv').classList.remove('show'); openSet('store'); }
-      else{ const d=$('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); typed=''; dots(); }
-    },180);
+    if(!LIVE){
+      setTimeout(()=>{ if(typed===S.pin){ $('pinOv').classList.remove('show'); openSet('store'); } else badPin(); },180);
+      return;
+    }
+    const pin=typed;
+    ask('nonce', d => sha(d.n + pin).then(h => ask('unlock&h=' + h, r => {
+      if(r.ok){ tok=r.tok; $('pinOv').classList.remove('show'); openSet(S.storing ? 'store' : 'store'); }
+      else if(r.err==='locked') badPin('Too many wrong PINs – try again in ' + Math.ceil(r.wait/60) + ' min');
+      else if(r.err==='nopin') badPin('No PIN yet: touch the rezzer → Settings → PIN');
+      else badPin('Wrong PIN');
+    }, () => badPin("Can't reach the rezzer"))), () => badPin("Can't reach the rezzer"));
   }
 });
 
 /* ---- settings ---- */
 let storing=null;
 const panes={
-  store:()=> storing ? `
+  store:()=> (LIVE ? S.storing : storing) ? (LIVE ? `
+    <h3>${S.storing==='unstore'?'Unstore mode':'Store mode'}</h3>
+    <p>${S.storing==='unstore'?'Right-click each rezzed object to unstore it.':'Right-click each object in world.'} Each one shows up here as it's recorded.</p>
+    <button class="btn" id="finish">Finish</button>
+    <div class="live">${S.picks.map(n=>`<div>✓ ${esc(n)}</div>`).join('')||'<div style="background:none;color:var(--dim)">Waiting for the first right-click…</div>'}</div>` : `
     <h3>Store mode${storing.g?` · group “${esc(storing.g)}”`:''}</h3>
     <p>Right-click each object in world. Each one shows up here as it's recorded.</p>
     <button class="btn" id="finish">Finish</button>
-    <div class="live">${storing.got.map(n=>`<div>✓ ${esc(n)} recorded</div>`).join('')||'<div style="background:none;color:var(--dim)">Waiting for the first right-click…</div>'}</div>`
+    <div class="live">${storing.got.map(n=>`<div>✓ ${esc(n)} recorded</div>`).join('')||'<div style="background:none;color:var(--dim)">Waiting for the first right-click…</div>'}</div>`)
   : `<h3>Store</h3><p>Record where your placed objects stand. Single: each object becomes its own entry. Group: everything you pick becomes one entry.</p>
     <div class="opts">
       <button class="opt" id="stSingle"><i class="dot"></i><span>Single<small>Each picked object is its own entry</small></span></button>
@@ -349,7 +378,7 @@ const panes={
     </div>`,
   unstore:()=>`<h3>Unstore</h3><p>Takes an entry off the list. The object stays in the rezzer. Or use In world to right-click pieces off a rezzed group.</p>
     <button class="btn ghost" id="unWorld" style="margin-bottom:12px">In world mode</button>
-    <div class="opts">${S.entries.map((e,i)=>`<div class="urow"><span>${esc(e.n)}${e.g?` · ${e.g} items`:''}</span><button class="btn danger" data-u="${i}">Unstore</button></div>`).join('')}</div>`,
+    <div class="opts">${S.entries.map((e,i)=>`<div class="urow"><span>${esc(e.n)}${e.g?` · ${e.g} items`:''}</span><button class="btn danger" data-u="${i}">Unstore</button></div>`).join('')||'<p>Nothing is stored yet.</p>'}</div>`,
   derez:()=>`<h3>Derez all</h3><p>Removes everything this rezzer has out in world.</p><button class="btn danger" id="dall">Derez all</button>`,
   mode:()=>`<h3>Mode</h3><p>How many entries can be out at once.</p><div class="opts">
     ${[['one','One at a time','Rezzing an entry derezzes everything else first'],['all','All','Any number can be out']].map(([v,t,d])=>`<button class="opt" data-mode="${v}" aria-checked="${S.mode===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
@@ -364,9 +393,21 @@ function drawSet(){
   $('pane').innerHTML=panes[cur]();
 }
 $('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); } });
-$('closeSet').onclick=()=>$('setOv').classList.remove('show');
+$('closeSet').onclick=()=>{ $('setOv').classList.remove('show'); if(LIVE && tok){ cmd('lock',''); tok=''; } };
 $('pane').addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
+  if(LIVE){
+    if(t.id==='stSingle') cmd('store','', 'Store mode started – right-click your objects in world');
+    else if(t.id==='stGroup'){ const g=$('gname').value.trim(); if(!g){ toast('Give the group a name first'); return; } cmd('store', g, 'Group store started – right-click the objects in world'); }
+    else if(t.id==='finish') cmd('finish','', 'Finished – check chat for the summary');
+    else if(t.id==='unWorld') cmd('unstoreworld','', 'Unstore mode: right-click the rezzed pieces in world');
+    else if(t.dataset.u) cmd('unstore', S.entries[+t.dataset.u].n, 'Unstored ' + S.entries[+t.dataset.u].n);
+    else if(t.id==='dall') cmd('derezall','', 'Derez all done');
+    else if(t.dataset.mode) cmd('mode', t.dataset.mode, 'Mode changed');
+    else if(t.dataset.acc) cmd('access', t.dataset.acc, 'Security changed');
+    else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
+    return;
+  }
   if(t.id==='stSingle'||t.id==='stGroup'){
     const g = t.id==='stGroup' ? $('gname').value.trim() : '';
     if(t.id==='stGroup' && !g){ toast('Give the group a name first'); return; }
