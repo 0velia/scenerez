@@ -109,6 +109,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 <aside class="glass">
   <button class="tab" id="tabSingles" role="tab">Singles <span id="cntS"></span></button>
   <button class="tab" id="tabGroups" role="tab">Groups <span id="cntG"></span></button>
+  <button class="tab" id="tabScenes" role="tab">Scenes <span id="cntC"></span></button>
   <button class="dall" id="dallBtn">Derez all</button>
   <label class="search" id="searchBox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input id="q" type="search" placeholder="Search names" autocomplete="off" aria-label="Search names"><button class="clr" id="clr" aria-label="Clear search">✕</button></label>
@@ -135,6 +136,9 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 @keyframes mq{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--d))}}
 .badge{font-size:12px;color:var(--violet);background:rgba(var(--c2R),.35);padding:3px 8px;border-radius:999px;white-space:nowrap}
 .warn{color:var(--amber);font-size:13px;white-space:nowrap}
+.scb{display:flex;gap:6px}.scb .act{min-width:62px;cursor:pointer}
+.scrow .act{background:var(--teal);color:var(--on)}.row.scrow .act.ghost{background:rgba(var(--tintR),.1);color:inherit}
+.logl{display:grid;gap:4px;font-size:13px}.logl div{padding:6px 10px;border-radius:8px;background:rgba(var(--tintR),.04)}.logl small{color:var(--dim);margin-right:8px}
 .act{min-width:74px;height:34px;border-radius:9px;font-size:13px;font-weight:600;text-align:center;line-height:34px;background:rgba(var(--tintR),.07)}
 .out .act{background:rgba(var(--tintR),.1)}
 .row:not(.out) .act{background:var(--teal);color:var(--on)}
@@ -251,6 +255,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
       <button data-p="shape">Screen shape</button>
       <button data-p="cleanup">Cleanup</button>
       <button data-p="admins">Admins</button>
+      <button data-p="log">Activity log</button>
       <button class="close" id="closeSet">✕ Close</button>
     </nav>
     <div class="pane" id="pane"></div>
@@ -273,12 +278,12 @@ const sample = [
 ];
 const S = {
   entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27, li: [34,28,41,22,37,30,26,45,12,18][i%10], left: i===15?80:(i===31?35:-1)})),
-  lu: 812, lm: 1250, cleanup: 2, loadedAt: Date.now(),
+  lu: 812, lm: 1250, cleanup: 2, loadedAt: Date.now(), scenes: [['Party night',5],['Quiet evening',2],['Pool day',7]],
   tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-13.8';
+const PAGE_VER = '2026-12-13.9';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -319,6 +324,7 @@ function load(){
     S.loadedAt = Date.now();
     S.entries = (d.items||[]).map(([n,g,st,w,li,left]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left}));
     S.cleanup = d.cleanup==null ? 2 : d.cleanup;
+    S.scenes = d.scenes || [];
     if(d.theme && d.theme !== look()) applyLook(d.theme);      // shared look, set from any screen
     S.lu = d.lu; S.lm = d.lm;
     if(d.msg && d.msg !== S.msg){ if(S.msg !== undefined) toast(d.msg.slice(d.msg.indexOf('|')+1)); S.msg = d.msg; }
@@ -372,7 +378,23 @@ function render(){
   $('cntG').textContent=S.entries.filter(e=>e.g).length;
   $('tabSingles').setAttribute('aria-selected', !S.q && S.tab==='s');
   $('tabGroups').setAttribute('aria-selected', !S.q && S.tab==='g');
+  $('cntC').textContent=(S.scenes||[]).length;
+  $('tabScenes').setAttribute('aria-selected', !S.q && S.tab==='c');
   $('searchBox').classList.toggle('on', !!S.q);
+  if(!S.q.trim() && S.tab==='c'){                           // the Scenes tab
+    const sc=S.scenes||[];
+    $('listTitle').textContent='Scenes';
+    $('listSub').textContent=sc.length+' '+(sc.length===1?'scene':'scenes')+' · Switch derezzes everything else first';
+    const keep=$('rows').scrollTop, same=render.k==='c'; render.k='c';
+    $('rows').innerHTML = sc.length ? sc.map(([n,c],i)=>`<div class="row scrow">
+      <i class="dot"></i><span class="num">${i+1}</span><span class="nm"><span>${esc(n)}</span></span>
+      <span class="li">${c} objects</span>
+      <span class="scb"><button class="act" data-sc="${i}" data-h="rez">Rez</button><button class="act ghost" data-sc="${i}" data-h="switch">Switch</button><button class="act ghost" data-sc="${i}" data-h="derez">Derez</button></span></div>`).join('')
+      : '<div class="empty">No scenes yet. Save one from the touch menu: Scenes → Save now.</div>';
+    $('rows').scrollTop = same ? keep : 0;
+    requestAnimationFrame(marquee);
+    return;
+  }
 
   const v=view(), start=0, items=v;
   $('listTitle').textContent= S.q.trim() ? `Search “${S.q.trim()}”` : (S.tab==='g'?'Groups':'Singles');
@@ -401,7 +423,15 @@ function marquee(){
 
 /* ---- list events ---- */
 $('rows').addEventListener('click', ev=>{
-  const r=ev.target.closest('.row'); if(!r) return;
+  const b=ev.target.closest('[data-sc]');
+  if(b){
+    const n=S.scenes[+b.dataset.sc][0], h=b.dataset.h, word={rez:'Rezzing',switch:'Switching to',derez:'Derezzing'}[h];
+    toast(`${word} scene ${n}…`);
+    if(LIVE) ask('sc&h=' + h + '&n=' + encodeURIComponent(n) + (tok ? '&tok=' + encodeURIComponent(tok) : ''),
+      () => { load(); setTimeout(load, 2000); setTimeout(load, 5000); }, () => toast("Can't reach the rezzer – try again"));
+    return;
+  }
+  const r=ev.target.closest('.row'); if(!r || r.classList.contains('scrow')) return;
   const e=S.entries[+r.dataset.i];
   if(LIVE){
     if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
@@ -425,6 +455,7 @@ $('rows').addEventListener('click', ev=>{
 });
 $('tabSingles').onclick=()=>{S.q='';$('q').value='';S.tab='s';render()};
 $('tabGroups').onclick=()=>{S.q='';$('q').value='';S.tab='g';render()};
+$('tabScenes').onclick=()=>{S.q='';$('q').value='';S.tab='c';render()};
 $('q').addEventListener('input',e=>{S.q=e.target.value;render()});
 $('clr').onclick=e=>{e.preventDefault();S.q='';$('q').value='';render()};
 addEventListener('resize',()=>requestAnimationFrame(marquee));
@@ -505,6 +536,9 @@ const panes={
     ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
   cleanup:()=>`<h3>Cleanup</h3><p>What visitors rez through SceneRez is derezzed after this long (checked every 30 minutes, never while someone sits on it). Your and your admins' rezzes are never cleaned up. Admins are set in Settings → Admins.</p><div class="opts">
     ${[[0,'Off'],[1,'1 hour'],[2,'2 hours'],[4,'4 hours'],[8,'8 hours']].map(([v,t])=>`<button class="opt" data-clean="${v}" aria-checked="${(S.cleanup??2)==v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  log:()=>`<h3>Activity log</h3><p>The last 50 rezzes and derezzes, newest first. "Someone" is a screen tap without the PIN.</p>
+    <button class="btn ghost" id="logRefresh" style="margin-bottom:10px">Refresh</button>
+    <div class="logl">${S.log==null?'<p>Loading…</p>':(S.log.slice().reverse().map(([t,x])=>`<div><small>${ago(S.logNow-t)}</small>${esc(x)}</div>`).join('')||'<p>Nothing logged yet.</p>')}</div>`,
   admins:()=>`<h3>Admins</h3><p>Admins can always use the rezzer, whatever the Security setting, and what they rez is never cleaned up. Paste an avatar's UUID to add them.</p>
     <input class="field" id="auuid" maxlength="36" placeholder="Avatar UUID, e.g. 1a2b3c4d-1234-5678-9abc-1234567890ab" spellcheck="false"><button class="btn" id="addAdm">Add admin</button>
     <div class="opts" style="margin-top:14px">${S.admins==null?'<p>Loading…</p>':(S.admins.map(([k,n])=>`<div class="urow"><span>${esc(n)}</span><button class="btn danger" data-adm="${k}">Remove</button></div>`).join('')||'<p>No admins yet – only you.</p>')}</div>`,
@@ -520,11 +554,16 @@ function drawSet(){
   for(const b of $('side').querySelectorAll('[data-p]')) b.setAttribute('aria-current', b.dataset.p===cur);
   $('pane').innerHTML=panes[cur]();
 }
+function ago(s){ return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<86400?Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' min ago':Math.floor(s/86400)+' d ago'; }
+function loadLog(){
+  if(!LIVE){ const n=Math.floor(Date.now()/1000); S.logNow=n; S.log=[[n-900,'You rezzed scene Party night'],[n-300,'Someone rezzed Wall art (screen)'],[n-20,'You used Derez all (6 items)']]; if(cur==='log') drawSet(); return; }
+  ask('do&tok=' + encodeURIComponent(tok) + '&c=log&s=', r => { if(r.log){ S.logNow=r.now; S.log=r.log.map(l=>{ const i=l.indexOf('|'); return [+l.slice(0,i), l.slice(i+1)]; }); if(cur==='log') drawSet(); } });
+}
 function loadAdmins(){
   if(!LIVE){ if(S.admins==null) S.admins=[['k1','CowboyfromTexas Resident']]; if(cur==='admins') drawSet(); return; }
   ask('do&tok=' + encodeURIComponent(tok) + '&c=admins&s=', r => { if(r.admins){ S.admins=r.admins; if(cur==='admins') drawSet(); } });
 }
-$('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); if(p==='admins') loadAdmins(); } });
+$('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); if(p==='admins') loadAdmins(); if(p==='log') loadLog(); } });
 $('closeSet').onclick=()=>{ $('setOv').classList.remove('show'); if(LIVE && tok){ cmd('lock',''); tok=''; } };
 $('pane').addEventListener('click',ev=>{
   const t=ev.target.closest('button'); if(!t) return;
@@ -541,6 +580,7 @@ $('pane').addEventListener('click',ev=>{
     else if(t.id==='addAdm'){ const v=$('auuid').value.trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)){ toast("That isn't a UUID"); return; }
       cmd('admin', v.toLowerCase(), 'Checking that UUID…'); $('auuid').value=''; setTimeout(loadAdmins, 2500); setTimeout(loadAdmins, 6000); }
+    else if(t.id==='logRefresh') loadLog();
     else if(t.dataset.adm){ cmd('unadmin', t.dataset.adm, 'Admin removed'); setTimeout(loadAdmins, 1200); }
     else if(t.dataset.shape) cmd('shape', t.dataset.shape, 'Screen shape changed – the screen reloads');
     else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
@@ -562,6 +602,7 @@ $('pane').addEventListener('click',ev=>{
   if(t.dataset.acc){ S.access=t.dataset.acc; drawSet(); }
   if(t.dataset.clean!=null){ S.cleanup=+t.dataset.clean; drawSet(); }
   if(t.id==='addAdm'){ const v=$('auuid').value.trim(); if(!/^[0-9a-f-]{36}$/i.test(v)){ toast("That isn't a UUID"); return; } S.admins.push([v,'New admin']); drawSet(); toast('Admin added'); }
+  if(t.id==='logRefresh') loadLog();
   if(t.dataset.adm){ S.admins=S.admins.filter(a=>a[0]!==t.dataset.adm); drawSet(); toast('Admin removed'); }
   if(t.dataset.shape){ S.shape=t.dataset.shape; drawSet(); toast('Screen shape: '+t.dataset.shape); }
   if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
@@ -599,7 +640,7 @@ $('thMenu').addEventListener('click',e=>{
   const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);shareLook();$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
 document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false')});
 if(LIVE){
-  S.entries = []; $('sampleNote').textContent = ''; S.ver = -1; S.name = 'Connecting…'; S.mode = '';
+  S.entries = []; S.scenes = []; $('sampleNote').textContent = ''; S.ver = -1; S.name = 'Connecting…'; S.mode = '';
   load(); setInterval(poll, 3000);
 }
 try{ if(localStorage.getItem('scenerez-lava')==='off') document.documentElement.classList.add('nolava'); }catch(_){}
