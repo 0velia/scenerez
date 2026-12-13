@@ -178,17 +178,52 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 .urow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .urow .btn{height:32px;font-size:13px;padding:0 12px}
 </style>
+<style>
+/* ---- adapts to the screen's shape, like a website on a phone or tablet ---- */
+@media (max-aspect-ratio: 17/10){            /* 16:10, 16:9 */
+  main{grid-template-columns:190px minmax(0,1fr)}
+  .chip{padding:6px 10px;font-size:12px}
+}
+@media (max-aspect-ratio: 14/10){            /* 4:3 */
+  #app{padding:10px;gap:10px}
+  header{padding:10px 12px;gap:10px}
+  .title h1{font-size:19px}
+  #modeChip{display:none}
+  main{grid-template-columns:170px minmax(0,1fr)}
+  .thbtn span{display:none}
+}
+@media (max-aspect-ratio: 1/1){              /* portrait: tablet upright or phone */
+  header{flex-wrap:wrap}
+  .chips{margin-left:0;width:100%;justify-content:space-between}
+  #modeChip{display:inline-block}
+  main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  aside{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:10px}
+  .search{grid-column:1/-1;margin:0}
+  .legend{display:none}
+  .row{grid-template-columns:22px 26px minmax(0,1fr) auto auto;gap:8px}
+  .row .badge,.row .warn{display:none}
+  .set{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%}
+  .side{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}
+  .side h2{width:100%;padding:0 4px 4px}
+  .side button{height:38px;font-size:13px}
+  .side .close{margin-top:0}
+}
+@media (max-aspect-ratio: 7/10){             /* tall phone shape */
+  aside{grid-template-columns:1fr 1fr}
+  #dallBtn{grid-column:1/-1}
+}
+</style>
 <div class="overlay" id="setOv">
   <div class="set glass" role="dialog" aria-label="Settings">
     <nav class="side" id="side">
       <h2>Settings</h2>
       <button data-p="store">Store</button>
       <button data-p="unstore">Unstore</button>
-      <button data-p="derez">Derez all</button>
       <button data-p="mode">Mode</button>
       <button data-p="security">Security</button>
       <button data-p="pin">Change PIN</button>
       <button data-p="name">Rezzer name</button>
+      <button data-p="shape">Screen shape</button>
       <button class="close" id="closeSet">✕ Close</button>
     </nav>
     <div class="pane" id="pane"></div>
@@ -214,6 +249,19 @@ const S = {
   tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
 };
 const $ = id => document.getElementById(id);
+/* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
+const PAGE_VER = '2026-12-13.2';
+function checkUpdate(){
+  fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
+    const m = t.match(/PAGE_VER = '([^']+)'/);
+    if(m && m[1] !== PAGE_VER){
+      const u = new URL(location.href); u.searchParams.set('r', Date.now());
+      location.replace(u.toString());
+    }
+  }).catch(()=>{});
+}
+if(location.protocol.startsWith('http')) setInterval(checkUpdate, 120000);
+
 /* ---- live link to the rezzer: replies are loaded as scripts (?a=...&cb=...) ---- */
 const U = new URLSearchParams(location.search).get('u');
 const LIVE = !!U;
@@ -245,7 +293,7 @@ function load(){
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
     S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
     S.loaded = true;
-    S.access = d.access || 'owner'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
+    S.access = d.access || 'owner'; S.shape = d.shape || '2:1'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
     if($('setOv').classList.contains('show') && cur!=='name' && cur!=='pin') drawSet();   // don't wipe a half-typed field
     if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
     render();
@@ -411,6 +459,9 @@ const panes={
     ${[['one','One at a time','Rezzing an entry derezzes everything else first'],['all','All','Any number can be out']].map(([v,t,d])=>`<button class="opt" data-mode="${v}" aria-checked="${S.mode===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
   security:()=>`<h3>Security</h3><p>Who can use the screen to rez and derez. Settings always needs the PIN.</p><div class="opts">
     ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  shape:()=>`<h3>Screen shape</h3><p>Match the shape of the screen this page is shown on, so nothing looks stretched. The layout adapts to any shape.</p><div class="opts">
+    ${[['2:1','Wide 2:1','The SceneRez tablet'],['16:10','16:10','Most kiosks and laptops'],['16:9','16:9','TV-style screens'],['4:3','4:3','Classic tablets'],['3:4','Portrait 3:4','Tablet standing upright'],['9:16','Portrait 9:16','Phone-shaped screens'],['auto','Auto','Guess from the screen prim (flat panels)']]
+      .map(([v,t,d])=>`<button class="opt" data-shape="${v}" aria-checked="${(S.shape||'2:1')===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
   name:()=>`<h3>Rezzer name</h3><p>Shown at the top of the screen and used for its chat messages.</p><input class="field" id="rname" maxlength="63" value="${esc(S.name||'')}" placeholder="e.g. Dock rezzer"><button class="btn" id="saveName">Save name</button>`,
   pin:()=>`<h3>Change PIN</h3><p>4 digits. Kept only inside the rezzer.</p><input class="field" id="npin" inputmode="numeric" maxlength="4" placeholder="New PIN"><button class="btn" id="savePin">Save PIN</button>`
 };
@@ -433,6 +484,7 @@ $('pane').addEventListener('click',ev=>{
     else if(t.id==='dall') cmd('derezall','', 'Derez all done');
     else if(t.dataset.mode) cmd('mode', t.dataset.mode, 'Mode changed');
     else if(t.dataset.acc) cmd('access', t.dataset.acc, 'Security changed');
+    else if(t.dataset.shape) cmd('shape', t.dataset.shape, 'Screen shape changed – the screen reloads');
     else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
     else if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v) cmd('name', v, 'Rezzer renamed'); else toast('Type a name first'); }
     return;
@@ -450,6 +502,7 @@ $('pane').addEventListener('click',ev=>{
   if(t.id==='dall'){ let n=0; S.entries.forEach(e=>{ if(e.st){e.st=0;n++} }); toast(`Derez all: ${n} removed`); render(); }
   if(t.dataset.mode){ S.mode=t.dataset.mode; drawSet(); render(); }
   if(t.dataset.acc){ S.access=t.dataset.acc; drawSet(); }
+  if(t.dataset.shape){ S.shape=t.dataset.shape; drawSet(); toast('Screen shape: '+t.dataset.shape); }
   if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
   if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v){ S.name=v; render(); toast('Rezzer renamed'); } }
 });
