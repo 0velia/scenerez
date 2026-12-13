@@ -278,7 +278,7 @@ const S = {
 };
 const $ = id => document.getElementById(id);
 /* ---- self-update: reload when a newer page is on GitHub (bump PAGE_VER with every upload) ---- */
-const PAGE_VER = '2026-12-13.7';
+const PAGE_VER = '2026-12-13.8';
 function checkUpdate(){
   fetch(location.pathname + '?check=' + Date.now(), {cache:'no-store'}).then(r => r.text()).then(t => {
     const m = t.match(/PAGE_VER = '([^']+)'/);
@@ -319,6 +319,7 @@ function load(){
     S.loadedAt = Date.now();
     S.entries = (d.items||[]).map(([n,g,st,w,li,left]) => ({n, g, st, warn: !!w, li: li||0, left: left==null?-1:left}));
     S.cleanup = d.cleanup==null ? 2 : d.cleanup;
+    if(d.theme && d.theme !== look()) applyLook(d.theme);      // shared look, set from any screen
     S.lu = d.lu; S.lm = d.lm;
     if(d.msg && d.msg !== S.msg){ if(S.msg !== undefined) toast(d.msg.slice(d.msg.indexOf('|')+1)); S.msg = d.msg; }
     S.loaded = true;
@@ -579,15 +580,23 @@ function setTheme(id){
     + `<button id="lavaBtn" style="border-top:1px solid var(--line);border-radius:0 0 9px 9px;margin-top:4px">${document.documentElement.classList.contains('nolava')?'○':'●'} Lava lamp background</button>`;
   try{localStorage.setItem('scenerez-theme',t[0])}catch(e){}
 }
+function look(){ return (document.documentElement.dataset.th||'harbour') + (document.documentElement.classList.contains('nolava')?' nolava':''); }
+function applyLook(v){                     // "sunset" or "sunset nolava"
+  const [id, lava] = String(v).split(' ');
+  document.documentElement.classList.toggle('nolava', lava==='nolava');
+  try{localStorage.setItem('scenerez-lava', lava==='nolava'?'off':'on')}catch(_){}
+  setTheme(id);
+}
+function shareLook(){ if(LIVE) ask('th&s=' + encodeURIComponent(look()), ()=>{}, ()=>toast("Can't reach the rezzer – the theme changed here only")); }
 $('thBtn').onclick=e=>{e.stopPropagation();const m=$('thMenu');m.classList.toggle('show');$('thBtn').setAttribute('aria-expanded',m.classList.contains('show'))};
 $('thMenu').addEventListener('click',e=>{
   if(e.target.closest('#lavaBtn')){
     e.stopPropagation();
     const off=document.documentElement.classList.toggle('nolava');
     try{localStorage.setItem('scenerez-lava', off?'off':'on')}catch(_){}
-    setTheme(document.documentElement.dataset.th||'harbour'); return;
+    setTheme(document.documentElement.dataset.th||'harbour'); shareLook(); return;
   }
-  const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
+  const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);shareLook();$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
 document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false')});
 if(LIVE){
   S.entries = []; $('sampleNote').textContent = ''; S.ver = -1; S.name = 'Connecting…'; S.mode = '';
