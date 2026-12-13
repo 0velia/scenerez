@@ -228,11 +228,14 @@ function load(){
   ask('list', d => {
     S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
     S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
+    S.loaded = true;
     if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
     render();
-  }, () => { if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
+  }, () => { S.status = "Can't reach the rezzer (" + U.slice(0,40) + "…). Retrying…"; if(!S.loaded) render();
+    if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
 }
 function poll(){
+  if(!S.loaded){ load(); return; }
   ask('v', d => { if(d.v !== S.ver) load(); else if(!reachable){ reachable = true; toast('Connected to the rezzer'); } },
     () => { if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
 }
@@ -249,7 +252,7 @@ function key(){ return S.q.trim()? 'q' : S.tab }
 function render(){
   const out=S.entries.filter(e=>e.st).length;
   $('outChip').innerHTML=`<b>${out}</b> out of ${S.entries.length}`;
-  $('modeChip').textContent= S.mode==='one' ? 'Mode: One at a time' : 'Mode: All';
+  $('modeChip').textContent= S.mode==='one' ? 'Mode: One at a time' : S.mode==='all' ? 'Mode: All' : 'Mode: –';
   $('rezName').textContent=S.name;
   $('cntS').textContent=S.entries.filter(e=>!e.g).length;
   $('cntG').textContent=S.entries.filter(e=>e.g).length;
@@ -270,7 +273,7 @@ function render(){
       <span class="nm"><span>${esc(e.n)}</span></span>
       ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items</span>`:'<span></span>')}
       <span class="act">${e.st===1?'Derez':e.st===2?'Complete':'Rez'}</span></button>`}).join('')
-    : `<div class="empty">Nothing here${S.q?' – try another search':''}.</div>`;
+    : `<div class="empty">${LIVE && !S.loaded ? esc(S.status||'Connecting to the rezzer…') : 'Nothing here'+(S.q?' – try another search':'')+'.'}</div>`;
   $('rows').scrollTop = same ? keep : 0;                     // keep the scroll spot after a rez
   requestAnimationFrame(marquee);
 }
@@ -388,7 +391,7 @@ $('thBtn').onclick=e=>{e.stopPropagation();const m=$('thMenu');m.classList.toggl
 $('thMenu').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
 document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false')});
 if(LIVE){
-  S.entries = []; $('sampleNote').textContent = ''; S.ver = -1;
+  S.entries = []; $('sampleNote').textContent = ''; S.ver = -1; S.name = 'Connecting…'; S.mode = '';
   load(); setInterval(poll, 3000);
 }
 let saved='harbour'; try{saved=localStorage.getItem('scenerez-theme')||'harbour'}catch(e){}
