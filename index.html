@@ -143,7 +143,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
 
 <div class="overlay" id="pinOv">
   <div class="pin glass" role="dialog" aria-label="Enter PIN">
-    <h2>Settings</h2><p>Enter the 4-digit PIN</p>
+    <h2 id="pinTitle">Settings</h2><p id="pinHint">Enter the 4-digit PIN</p>
     <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
     <div class="pad" id="pad"></div>
   </div>
@@ -185,6 +185,7 @@ aside{padding:12px;display:flex;flex-direction:column;gap:8px}
       <button data-p="mode">Mode</button>
       <button data-p="security">Security</button>
       <button data-p="pin">Change PIN</button>
+      <button data-p="name">Rezzer name</button>
       <button class="close" id="closeSet">✕ Close</button>
     </nav>
     <div class="pane" id="pane"></div>
@@ -242,7 +243,7 @@ function load(){
     S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
     S.loaded = true;
     S.access = d.access || 'owner'; S.storing = d.storing || ''; S.pinset = !!d.pinset; S.picks = d.picks || [];
-    if($('setOv').classList.contains('show')) drawSet();
+    if($('setOv').classList.contains('show') && cur!=='name' && cur!=='pin') drawSet();   // don't wipe a half-typed field
     if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
     render();
   }, () => { S.status = "Can't reach the rezzer (" + U.slice(0,40) + "…). Retrying…"; if(!S.loaded) render();
@@ -330,11 +331,13 @@ $('clr').onclick=e=>{e.preventDefault();S.q='';$('q').value='';render()};
 addEventListener('resize',()=>requestAnimationFrame(marquee));
 
 /* ---- PIN ---- */
-let typed='';
+let typed='', creating=false;
 $('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
 function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
 $('gearBtn').onclick=()=>{
-  if(LIVE && !S.pinset){ toast('No PIN yet: touch the rezzer → Settings → PIN'); return; }
+  creating = LIVE && !S.pinset;
+  $('pinTitle').textContent = creating ? 'Create a PIN' : 'Settings';
+  $('pinHint').textContent = creating ? 'Choose 4 digits. The owner confirms it in Second Life.' : 'Enter the 4-digit PIN';
   typed='';dots();$('pinOv').classList.add('show');
 };
 function badPin(t){ const d=$('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); typed=''; dots(); if(t) toast(t); }
@@ -349,6 +352,16 @@ $('pad').addEventListener('click',ev=>{
       return;
     }
     const pin=typed;
+    if(creating){
+      ask('setpin&s=' + pin, r => {
+        $('pinOv').classList.remove('show');
+        if(r.ok) toast('Owner: press Yes in the pop-up in Second Life to save the PIN');
+        else if(r.err==='exists') toast('A PIN already exists – enter it to open Settings');
+        else toast('The PIN needs 4 digits');
+        load();
+      }, () => badPin("Can't reach the rezzer"));
+      return;
+    }
     ask('nonce', d => sha(d.n + pin).then(h => ask('unlock&h=' + h, r => {
       if(r.ok){ tok=r.tok; $('pinOv').classList.remove('show'); openSet(S.storing ? 'store' : 'store'); }
       else if(r.err==='locked') badPin('Too many wrong PINs – try again in ' + Math.ceil(r.wait/60) + ' min');
@@ -384,6 +397,7 @@ const panes={
     ${[['one','One at a time','Rezzing an entry derezzes everything else first'],['all','All','Any number can be out']].map(([v,t,d])=>`<button class="opt" data-mode="${v}" aria-checked="${S.mode===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
   security:()=>`<h3>Security</h3><p>Who can use the screen to rez and derez. Settings always needs the PIN.</p><div class="opts">
     ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  name:()=>`<h3>Rezzer name</h3><p>Shown at the top of the screen and used for its chat messages.</p><input class="field" id="rname" maxlength="63" value="${esc(S.name||'')}" placeholder="e.g. Dock rezzer"><button class="btn" id="saveName">Save name</button>`,
   pin:()=>`<h3>Change PIN</h3><p>4 digits. Kept only inside the rezzer.</p><input class="field" id="npin" inputmode="numeric" maxlength="4" placeholder="New PIN"><button class="btn" id="savePin">Save PIN</button>`
 };
 let cur='store';
@@ -406,6 +420,7 @@ $('pane').addEventListener('click',ev=>{
     else if(t.dataset.mode) cmd('mode', t.dataset.mode, 'Mode changed');
     else if(t.dataset.acc) cmd('access', t.dataset.acc, 'Security changed');
     else if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)) cmd('pin', v, 'PIN changed'); else toast('The PIN needs 4 digits'); }
+    else if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v) cmd('name', v, 'Rezzer renamed'); else toast('Type a name first'); }
     return;
   }
   if(t.id==='stSingle'||t.id==='stGroup'){
@@ -422,6 +437,7 @@ $('pane').addEventListener('click',ev=>{
   if(t.dataset.mode){ S.mode=t.dataset.mode; drawSet(); render(); }
   if(t.dataset.acc){ S.access=t.dataset.acc; drawSet(); }
   if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
+  if(t.id==='saveName'){ const v=$('rname').value.trim(); if(v){ S.name=v; render(); toast('Rezzer renamed'); } }
 });
 
 /* ---- themes (same set as Mariner Radio) ---- */
