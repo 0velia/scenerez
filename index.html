@@ -215,7 +215,7 @@ const U = new URLSearchParams(location.search).get('u');
 const LIVE = !!U;
 let reqN = 0;
 function ask(a, done, fail){
-  const cb = '_sr' + (++reqN), sc = document.createElement('script');
+  const cb = 'srcb' + (++reqN), sc = document.createElement('script');
   let ok = false;
   window[cb] = d => { ok = true; delete window[cb]; sc.remove(); done(d); };
   sc.onerror = () => { delete window[cb]; sc.remove(); if(fail) fail(); };
@@ -289,7 +289,14 @@ function marquee(){
 $('rows').addEventListener('click', ev=>{
   const r=ev.target.closest('.row'); if(!r) return;
   const e=S.entries[+r.dataset.i];
-  if(LIVE){ toast('Rezzing from the screen comes in the next step'); return; }
+  if(LIVE){
+    if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
+    r.classList.add('busy');
+    toast((e.st===1 ? 'Derezzing ' : 'Rezzing ') + e.n + '…');
+    ask('t&e=' + encodeURIComponent(e.n), () => { load(); setTimeout(load, 1500); setTimeout(load, 4000); },
+      () => { r.classList.remove('busy'); toast("Can't reach the rezzer – try again"); });
+    return;
+  }
   if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
   r.classList.add('busy');
   setTimeout(()=>{                                  // preview: pretend the rezzer answered
