@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SceneRez screen</title>
+<meta name="claude:search" content="A touch screen for a Second Life object rezzer. Visitors browse stored objects and groups, search by name and tap a row to rez or derez it; a PIN-locked Settings panel holds store, unstore, mode and security. Dark glass panels with a teal glow, like a car infotainment or smart-home panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b1b2b;--glass:rgba(16,40,61,.78);--panel2:#132f47;--line:#1d4a6b;--ink:#e8f1f5;--dim:#9fb8c6;--teal:#7fd3e0;--accR:127,211,224;--c1R:224,135,90;--c2R:44,122,143;--tintR:255,255,255;--on:#0b1b2b;--field:rgba(0,0,0,.25);
+ --teal2:rgba(var(--accR),.18);--amber:rgb(var(--c1R));--red:rgb(var(--c1R));--violet:var(--teal)}
+:root[data-th=sunset]{--bg:#2a1638;--glass:rgba(74,33,71,.78);--panel2:#6b2d4f;--line:#6b2d4f;--ink:#fff1e6;--dim:#d9b8c6;--teal:#ffb36b;--accR:255,179,107;--c1R:255,179,107;--c2R:201,80,111;--on:#2a1638}
+:root[data-th=daylight]{--bg:#dff1fb;--glass:rgba(182,223,242,.78);--panel2:#b6dff2;--line:#8ccbe8;--ink:#0e2a3d;--dim:#46677c;--teal:#0b6f96;--accR:11,111,150;--c1R:214,120,40;--c2R:31,143,191;--tintR:14,42,61;--on:#ffffff;--field:rgba(255,255,255,.65)}
+:root[data-th=tropical]{--bg:#063a3f;--glass:rgba(11,90,94,.72);--panel2:#0f7470;--line:#0f7470;--ink:#eafaf7;--dim:#a7d6cf;--teal:#ff9a7d;--accR:255,154,125;--c1R:255,138,107;--c2R:47,196,178;--on:#063a3f}
+:root[data-th=amber]{--bg:#120d08;--glass:rgba(42,27,12,.82);--panel2:#3a2410;--line:#4a3218;--ink:#ffb347;--dim:#c98a3a;--teal:#ffaa3c;--accR:255,170,60;--c1R:255,170,60;--c2R:122,74,24;--tintR:255,190,110;--on:#120d08}
+:root[data-th=glow]{--bg:#1a1424;--glass:rgba(255,255,255,.07);--panel2:#2a2038;--line:rgba(255,255,255,.25);--ink:#ffffff;--dim:rgba(255,255,255,.75);--teal:#ffffff;--accR:255,255,255;--c1R:210,85,122;--c2R:61,111,214;--on:#1a1424}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;overflow:hidden;user-select:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.glass{background:var(--glass);transition:background .3s;border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{position:relative;height:100vh;display:grid;grid-template-rows:auto 1fr;gap:12px;padding:14px;
+  background:radial-gradient(60% 80% at 10% 0%,rgba(var(--c2R),.45),transparent 70%),radial-gradient(50% 70% at 100% 100%,rgba(var(--c1R),.10),transparent 70%),var(--bg)}
+header{display:flex;align-items:center;gap:14px;padding:12px 16px;position:relative;z-index:10}
+.logo{width:40px;height:40px;flex:none}
+.title h1{margin:0;font:700 22px/1.1 "Space Grotesk",sans-serif;letter-spacing:-.01em}
+.title p{margin:2px 0 0;color:var(--dim);font-size:13px}
+.chips{margin-left:auto;display:flex;gap:8px;align-items:center}
+.chip{padding:7px 12px;border-radius:999px;background:rgba(var(--tintR),.06);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.chip b{color:var(--teal);font-weight:600}
+.gear{width:44px;height:44px;border-radius:12px;background:rgba(var(--tintR),.07);border:1px solid var(--line);display:grid;place-items:center}
+.gear:hover{background:rgba(var(--tintR),.12)}
+.thm{position:relative}
+.thbtn{height:44px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:12px;background:rgba(var(--tintR),.07);border:1px solid var(--line);font-size:13px;white-space:nowrap}
+.thbtn:hover{background:rgba(var(--tintR),.12)}
+.sw{width:16px;height:16px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(var(--tintR),.25)}
+.thmenu{position:absolute;right:0;top:50px;z-index:20;min-width:190px;padding:6px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);box-shadow:0 12px 30px rgba(0,0,0,.35);display:none}
+.thmenu.show{display:grid;gap:2px}
+.thmenu button{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:9px;text-align:left;font-size:14px}
+.thmenu button:hover{background:rgba(var(--tintR),.08)}
+.thmenu button[aria-selected=true]{background:var(--teal2)}
+</style>
+<div id="app">
+<header class="glass">
+  <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="#132f47"/><path d="M11 25.5c1.6 2.2 4.6 3.5 8.6 3.5 4.7 0 7.6-2 7.6-5.4 0-3-2.2-4.3-6.7-5.2-3.4-.7-4.4-1.3-4.4-2.6 0-1.4 1.4-2.3 3.6-2.3 2.4 0 4 .9 5 2.4" fill="none" stroke="#7fd3e0" stroke-width="3.2" stroke-linecap="round"/><circle cx="29.5" cy="11" r="3" fill="#e0875a"/></svg>
+  <div class="title"><h1>SceneRez</h1><p id="rezName">Boat rezzer</p></div>
+  <div class="chips">
+    <span class="chip" id="outChip"></span>
+    <span class="chip" id="modeChip"></span>
+    <div class="thm"><button class="thbtn" id="thBtn" aria-haspopup="listbox" aria-expanded="false"><i class="sw" id="thSw"></i><span id="thName">Harbour night</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="thmenu" id="thMenu" role="listbox"></div></div>
+    <button class="gear" id="gearBtn" aria-label="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;min-height:0}
+aside{padding:12px;display:flex;flex-direction:column;gap:8px}
+.tab{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 14px;border-radius:12px;background:rgba(var(--tintR),.04);border:1px solid transparent;font-weight:600;text-align:left}
+.tab span{color:var(--dim);font-weight:500;font-size:13px}
+.tab[aria-selected=true]{background:var(--teal2);border-color:rgba(var(--accR),.45);box-shadow:0 0 18px rgba(var(--accR),.15)}
+.search{position:relative;margin-top:4px}
+.search input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:0 36px 0 38px;font-size:16px;outline:none}
+.search input:focus{border-color:rgba(var(--accR),.6)}
+.search svg{position:absolute;left:12px;top:14px;color:var(--dim)}
+.search .clr{position:absolute;right:6px;top:6px;width:34px;height:34px;border-radius:9px;color:var(--dim);display:none}
+.search.on .clr{display:block}
+.legend{margin-top:auto;color:var(--dim);font-size:12px;line-height:1.7}
+.legend i{font-style:normal;color:var(--ink)}
+.sample{color:var(--dim);font-size:11px;opacity:.8}
+</style>
+<main>
+<aside class="glass">
+  <button class="tab" id="tabSingles" role="tab">Singles <span id="cntS"></span></button>
+  <button class="tab" id="tabGroups" role="tab">Groups <span id="cntG"></span></button>
+  <label class="search" id="searchBox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Search names" autocomplete="off" aria-label="Search names"><button class="clr" id="clr" aria-label="Clear search">✕</button></label>
+  <div class="legend"><i>●</i> out &nbsp; <i>○</i> stored &nbsp; <i>◐</i> partly<br><i style="color:var(--amber)">⚠</i> original still in world<div class="sample" id="sampleNote">Preview with sample items</div></div>
+</aside>
+
+<style>
+.list{display:grid;grid-template-rows:auto 1fr;padding:10px 6px 10px 12px;min-height:0}
+.lhead{display:flex;align-items:baseline;gap:10px;padding:4px 6px 8px;color:var(--dim);font-size:13px}
+.lhead strong{color:var(--ink);font:600 15px "Space Grotesk",sans-serif}
+.rows{display:grid;grid-auto-rows:48px;align-content:start;gap:6px;min-height:0;overflow-y:auto;padding-right:8px;scrollbar-width:thin;scrollbar-color:rgba(var(--accR),.45) transparent}
+.rows::-webkit-scrollbar{width:8px}.rows::-webkit-scrollbar-thumb{background:rgba(var(--accR),.4);border-radius:8px}.rows::-webkit-scrollbar-track{background:rgba(var(--tintR),.04);border-radius:8px}
+.row{display:grid;grid-template-columns:26px 34px minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:0 10px 0 12px;border-radius:12px;background:rgba(var(--tintR),.035);border:1px solid transparent;text-align:left;min-height:44px;transition:background .15s,border-color .15s}
+.row:hover{background:rgba(var(--tintR),.07)}
+.row.out{background:linear-gradient(90deg,rgba(var(--accR),.14),rgba(var(--accR),.03));border-color:rgba(var(--accR),.35)}
+.row.busy{opacity:.55;pointer-events:none}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--dim)}
+.out .dot{border-color:var(--teal);background:var(--teal);box-shadow:0 0 10px var(--teal)}
+.part .dot{border-color:var(--teal);background:linear-gradient(90deg,var(--teal) 50%,transparent 50%)}
+.num{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+.nm{overflow:hidden;white-space:nowrap;font-weight:500}
+.nm span{display:inline-block;padding-right:40px}
+.nm.mq span{animation:mq var(--t) linear infinite;animation-delay:1.5s}
+@keyframes mq{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--d))}}
+.badge{font-size:12px;color:var(--violet);background:rgba(var(--c2R),.35);padding:3px 8px;border-radius:999px;white-space:nowrap}
+.warn{color:var(--amber);font-size:13px;white-space:nowrap}
+.act{min-width:74px;height:34px;border-radius:9px;font-size:13px;font-weight:600;text-align:center;line-height:34px;background:rgba(var(--tintR),.07)}
+.out .act{background:rgba(var(--tintR),.1)}
+.row:not(.out) .act{background:var(--teal);color:var(--on)}
+.pager{display:flex;align-items:center;justify-content:center;gap:10px;padding-top:10px}
+.pager button{width:52px;height:40px;border-radius:10px;background:rgba(var(--tintR),.06);border:1px solid var(--line);font-size:16px}
+.pager button:disabled{opacity:.3;cursor:default}
+.pager span{min-width:90px;text-align:center;color:var(--dim);font-variant-numeric:tabular-nums}
+.empty{display:grid;place-items:center;color:var(--dim)}
+</style>
+<section class="list glass">
+  <div class="lhead"><strong id="listTitle">Singles</strong><span id="listSub"></span></div>
+  <div class="rows" id="rows"></div>
+</section>
+</main>
+
+<style>
+.toast{position:absolute;left:50%;top:92px;z-index:30;transform:translate(-50%,-10px);opacity:0;padding:10px 18px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:14px;transition:.25s;pointer-events:none;max-width:80%}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.overlay{position:absolute;inset:0;background:rgba(5,14,24,.72);backdrop-filter:blur(6px);display:none;place-items:center;padding:20px}
+.overlay.show{display:grid}
+.pin{width:300px;padding:22px;text-align:center}
+.pin h2,.set h2{margin:0 0 4px;font:700 18px "Space Grotesk",sans-serif}
+.pin p{margin:0 0 14px;color:var(--dim);font-size:13px}
+.dots{display:flex;justify-content:center;gap:14px;margin-bottom:16px}
+.dots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--dim)}
+.dots i.f{background:var(--teal);border-color:var(--teal)}
+.dots.bad{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pad button{height:48px;border-radius:12px;background:rgba(var(--tintR),.07);font-size:18px;font-weight:600}
+.pad button:hover{background:rgba(var(--tintR),.13)}
+</style>
+<div class="toast" id="toast"></div>
+
+<div class="overlay" id="pinOv">
+  <div class="pin glass" role="dialog" aria-label="Enter PIN">
+    <h2>Settings</h2><p>Enter the 4-digit PIN</p>
+    <div class="dots" id="dots"><i></i><i></i><i></i><i></i></div>
+    <div class="pad" id="pad"></div>
+  </div>
+</div>
+
+<style>
+.set{width:min(860px,100%);height:min(440px,100%);display:grid;grid-template-columns:200px minmax(0,1fr);overflow:hidden}
+.side{padding:14px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.side h2{padding:4px 6px 10px}
+.side button{height:42px;border-radius:10px;text-align:left;padding:0 12px;font-weight:500;background:rgba(var(--tintR),.04)}
+.side button[aria-current=true]{background:var(--teal2);box-shadow:inset 0 0 0 1px rgba(var(--accR),.45)}
+.side .close{margin-top:auto;color:var(--dim)}
+.pane{padding:18px 20px;overflow:auto}
+.pane h3{margin:0 0 4px;font:600 16px "Space Grotesk",sans-serif}
+.pane p{margin:0 0 14px;color:var(--dim);font-size:13px}
+.opts{display:grid;gap:8px}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:rgba(var(--tintR),.045);border:1px solid transparent;text-align:left}
+.opt[aria-checked=true]{border-color:rgba(var(--accR),.5);background:var(--teal2)}
+.opt .dot{flex:none}
+.opt[aria-checked=true] .dot{border-color:var(--teal);background:var(--teal)}
+.opt small{display:block;color:var(--dim);font-size:12px}
+.btn{height:42px;padding:0 18px;border-radius:10px;background:var(--teal);color:var(--on);font-weight:600}
+.btn.ghost{background:rgba(var(--tintR),.08);color:var(--ink)}
+.btn.danger{background:rgba(var(--c1R),.16);color:var(--red)}
+.field{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--field);padding:0 12px;font-size:16px;margin:4px 0 12px;outline:none}
+.live{margin-top:12px;display:grid;gap:6px}
+.live div{padding:8px 12px;border-radius:10px;background:rgba(var(--accR),.08);font-size:14px}
+.urow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(var(--tintR),.04)}
+.urow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.urow .btn{height:32px;font-size:13px;padding:0 12px}
+</style>
+<div class="overlay" id="setOv">
+  <div class="set glass" role="dialog" aria-label="Settings">
+    <nav class="side" id="side">
+      <h2>Settings</h2>
+      <button data-p="store">Store</button>
+      <button data-p="unstore">Unstore</button>
+      <button data-p="derez">Derez all</button>
+      <button data-p="mode">Mode</button>
+      <button data-p="security">Security</button>
+      <button data-p="pin">Change PIN</button>
+      <button class="close" id="closeSet">✕ Close</button>
+    </nav>
+    <div class="pane" id="pane"></div>
+  </div>
+</div>
+</div>
+
+<script>
+{
+/* ---- sample data (the live screen gets this from the rezzer) ---- */
+const sample = [
+ ["(TMS) Aurora"],["(TMS) Commander"],["(TMS) Onyx - J Class"],["(TMS) Palain"],["(TMS) Souveran"],
+ ["*CABS* Fishing Cutter 'Stacey Marie' RX134 v1.2.7"],["*CABS* Orkney 452 Day Cruiser v1.2.7"],["86' Domino"],
+ ["AD25H LittleBee"],["ARUCCI 22 - Metallic"],["ARUCCI 28 - Bronze v2"],["Akasha"],["Amante XXX"],["Amnesia"],
+ ["Aquadiva Monaco"],["Bennington Pontoon"],["Bonito-21 V.1"],["Hunter 9m Runabout v2.0 - Portofino"],["Hunter Fury - v1.1"],
+ ["Hunter HMJ-47 Luxe v1.0"],["Hunter HMJ-47 v1.0"],["Hunter LC01 Dive v1.7"],["Hunter LCAC Expedition v1.0"],
+ ["Hunter Odyssey Blue v1.0"],["Hunter TR7 v2.0"],["MadPea Pontoon Palooza"],["NOMAD // 3 Vertical Frames // White"],
+ ["OMAHKU - Serin Entry Taupe"],["Velvet Ocean Yacht 42 - Titanium Silver Adult"],["Vendetta Class Yacht - v1.2"],
+ ["Wall art",3],["Pool lounge set",6],["Bowling lane",4],["Dock lights",8]
+];
+const S = {
+  entries: sample.map(([n,g],i)=>({n, g:g||0, st: i===15?1:(i===31?2:0), warn: i===27})),
+  tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
+};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (t)=>{const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)};
+
+function view(){
+  const q=S.q.trim().toLowerCase();
+  if(q) return S.entries.filter(e=>e.n.toLowerCase().includes(q));
+  return S.entries.filter(e=> S.tab==='g' ? e.g>0 : !e.g);
+}
+function key(){ return S.q.trim()? 'q' : S.tab }
+
+function render(){
+  const out=S.entries.filter(e=>e.st).length;
+  $('outChip').innerHTML=`<b>${out}</b> out of ${S.entries.length}`;
+  $('modeChip').textContent= S.mode==='one' ? 'Mode: One at a time' : 'Mode: All';
+  $('rezName').textContent=S.name;
+  $('cntS').textContent=S.entries.filter(e=>!e.g).length;
+  $('cntG').textContent=S.entries.filter(e=>e.g).length;
+  $('tabSingles').setAttribute('aria-selected', !S.q && S.tab==='s');
+  $('tabGroups').setAttribute('aria-selected', !S.q && S.tab==='g');
+  $('searchBox').classList.toggle('on', !!S.q);
+
+  const v=view(), start=0, items=v;
+  $('listTitle').textContent= S.q.trim() ? `Search “${S.q.trim()}”` : (S.tab==='g'?'Groups':'Singles');
+  $('listSub').textContent= v.length+' '+(v.length===1?'entry':'entries')+' · tap to rez, tap again to derez';
+
+  const keep=$('rows').scrollTop, same=render.k===key()+S.q;
+  render.k=key()+S.q;
+  $('rows').innerHTML = items.length ? items.map((e,i)=>{
+    const idx=S.entries.indexOf(e), cls=e.st===1?'out':e.st===2?'out part':'';
+    return `<button class="row ${cls}" data-i="${idx}">
+      <i class="dot"></i><span class="num">${start+i+1}</span>
+      <span class="nm"><span>${esc(e.n)}</span></span>
+      ${e.warn?'<span class="warn">⚠ in world</span>':(e.g?`<span class="badge">${e.g} items</span>`:'<span></span>')}
+      <span class="act">${e.st===1?'Derez':e.st===2?'Complete':'Rez'}</span></button>`}).join('')
+    : `<div class="empty">Nothing here${S.q?' – try another search':''}.</div>`;
+  $('rows').scrollTop = same ? keep : 0;                     // keep the scroll spot after a rez
+  requestAnimationFrame(marquee);
+}
+function marquee(){
+  for(const box of document.querySelectorAll('.nm')){
+    const s=box.firstElementChild, over=s.scrollWidth-box.clientWidth;
+    box.classList.toggle('mq', over>4);
+    if(over>4){ box.style.setProperty('--d', -(over+40)+'px'); box.style.setProperty('--t', Math.max(6,(over+40)/22)+'s'); }
+  }
+}
+
+/* ---- list events ---- */
+$('rows').addEventListener('click', ev=>{
+  const r=ev.target.closest('.row'); if(!r) return;
+  const e=S.entries[+r.dataset.i];
+  if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
+  r.classList.add('busy');
+  setTimeout(()=>{                                  // preview: pretend the rezzer answered
+    if(e.st===1){ e.st=0; toast(`Derezzed ${e.n}`); }
+    else{
+      let gone=0;
+      if(S.mode==='one') S.entries.forEach(o=>{ if(o!==e && o.st){ o.st=0; gone++; } });
+      e.st=1; toast(`Rezzed ${e.n}`+(gone?` · derezzed ${gone} other first (Mode One)`:''));
+    }
+    render();
+  },450);
+});
+$('tabSingles').onclick=()=>{S.q='';$('q').value='';S.tab='s';render()};
+$('tabGroups').onclick=()=>{S.q='';$('q').value='';S.tab='g';render()};
+$('q').addEventListener('input',e=>{S.q=e.target.value;render()});
+$('clr').onclick=e=>{e.preventDefault();S.q='';$('q').value='';render()};
+addEventListener('resize',()=>requestAnimationFrame(marquee));
+
+/* ---- PIN ---- */
+let typed='';
+$('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
+function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
+$('gearBtn').onclick=()=>{typed='';dots();$('pinOv').classList.add('show')};
+$('pad').addEventListener('click',ev=>{
+  const k=ev.target.dataset.k; if(!k) return;
+  if(k==='✕'){ $('pinOv').classList.remove('show'); return; }
+  if(k==='⌫'){ typed=typed.slice(0,-1); dots(); return; }
+  if(typed.length<4){ typed+=k; dots(); }
+  if(typed.length===4){
+    setTimeout(()=>{
+      if(typed===S.pin){ $('pinOv').classList.remove('show'); openSet('store'); }
+      else{ const d=$('dots'); d.classList.remove('bad'); void d.offsetWidth; d.classList.add('bad'); typed=''; dots(); }
+    },180);
+  }
+});
+
+/* ---- settings ---- */
+let storing=null;
+const panes={
+  store:()=> storing ? `
+    <h3>Store mode${storing.g?` · group “${esc(storing.g)}”`:''}</h3>
+    <p>Right-click each object in world. Each one shows up here as it's recorded.</p>
+    <button class="btn" id="finish">Finish</button>
+    <div class="live">${storing.got.map(n=>`<div>✓ ${esc(n)} recorded</div>`).join('')||'<div style="background:none;color:var(--dim)">Waiting for the first right-click…</div>'}</div>`
+  : `<h3>Store</h3><p>Record where your placed objects stand. Single: each object becomes its own entry. Group: everything you pick becomes one entry.</p>
+    <div class="opts">
+      <button class="opt" id="stSingle"><i class="dot"></i><span>Single<small>Each picked object is its own entry</small></span></button>
+      <div class="opt" style="display:block"><b>Group</b><small style="color:var(--dim);display:block;margin-bottom:6px">All picked objects become one entry, rezzed together</small>
+        <input class="field" id="gname" placeholder="Group name" maxlength="40"><button class="btn ghost" id="stGroup">Start group</button></div>
+    </div>`,
+  unstore:()=>`<h3>Unstore</h3><p>Takes an entry off the list. The object stays in the rezzer. Or use In world to right-click pieces off a rezzed group.</p>
+    <button class="btn ghost" id="unWorld" style="margin-bottom:12px">In world mode</button>
+    <div class="opts">${S.entries.map((e,i)=>`<div class="urow"><span>${esc(e.n)}${e.g?` · ${e.g} items`:''}</span><button class="btn danger" data-u="${i}">Unstore</button></div>`).join('')}</div>`,
+  derez:()=>`<h3>Derez all</h3><p>Removes everything this rezzer has out in world.</p><button class="btn danger" id="dall">Derez all</button>`,
+  mode:()=>`<h3>Mode</h3><p>How many entries can be out at once.</p><div class="opts">
+    ${[['one','One at a time','Rezzing an entry derezzes everything else first'],['all','All','Any number can be out']].map(([v,t,d])=>`<button class="opt" data-mode="${v}" aria-checked="${S.mode===v}"><i class="dot"></i><span>${t}<small>${d}</small></span></button>`).join('')}</div>`,
+  security:()=>`<h3>Security</h3><p>Who can use the screen to rez and derez. Settings always needs the PIN.</p><div class="opts">
+    ${[['owner','Owner only'],['group','Group only'],['all','Everyone']].map(([v,t])=>`<button class="opt" data-acc="${v}" aria-checked="${S.access===v}"><i class="dot"></i><span>${t}</span></button>`).join('')}</div>`,
+  pin:()=>`<h3>Change PIN</h3><p>4 digits. Kept only inside the rezzer.</p><input class="field" id="npin" inputmode="numeric" maxlength="4" placeholder="New PIN"><button class="btn" id="savePin">Save PIN</button>`
+};
+let cur='store';
+function openSet(p){ cur=p; $('setOv').classList.add('show'); drawSet(); }
+function drawSet(){
+  for(const b of $('side').querySelectorAll('[data-p]')) b.setAttribute('aria-current', b.dataset.p===cur);
+  $('pane').innerHTML=panes[cur]();
+}
+$('side').addEventListener('click',ev=>{ const p=ev.target.dataset.p; if(p){ cur=p; drawSet(); } });
+$('closeSet').onclick=()=>$('setOv').classList.remove('show');
+$('pane').addEventListener('click',ev=>{
+  const t=ev.target.closest('button'); if(!t) return;
+  if(t.id==='stSingle'||t.id==='stGroup'){
+    const g = t.id==='stGroup' ? $('gname').value.trim() : '';
+    if(t.id==='stGroup' && !g){ toast('Give the group a name first'); return; }
+    storing={g,got:[]}; drawSet();
+    const demo=['Hunter Fury - v1.1','Ovelia Poster','BackBone Frame - Mikata'];   // preview: simulated right-clicks
+    demo.forEach((n,i)=>setTimeout(()=>{ if(storing){ storing.got.push(n); if(cur==='store') drawSet(); } },1400*(i+1)));
+  }
+  if(t.id==='finish'){ toast(storing.got.length ? `${storing.got.length} stored · safe to delete the originals` : 'Nothing was stored'); storing=null; drawSet(); }
+  if(t.id==='unWorld') toast('Unstore mode: right-click the rezzed pieces in world, then Finish');
+  if(t.dataset.u){ const e=S.entries.splice(+t.dataset.u,1)[0]; toast(`Unstored ${e.n}`); drawSet(); render(); }
+  if(t.id==='dall'){ let n=0; S.entries.forEach(e=>{ if(e.st){e.st=0;n++} }); toast(`Derez all: ${n} removed`); render(); }
+  if(t.dataset.mode){ S.mode=t.dataset.mode; drawSet(); render(); }
+  if(t.dataset.acc){ S.access=t.dataset.acc; drawSet(); }
+  if(t.id==='savePin'){ const v=$('npin').value; if(/^\d{4}$/.test(v)){ S.pin=v; toast('PIN changed'); } else toast('The PIN needs 4 digits'); }
+});
+
+/* ---- themes (same set as Mariner Radio) ---- */
+const THEMES=[['harbour','Harbour night','#0b1b2b','#7fd3e0'],['sunset','Sunset','#2a1638','#ffb36b'],['daylight','Daylight','#dff1fb','#0b6f96'],
+  ['tropical','Tropical','#063a3f','#ff9a7d'],['amber','Amber dash','#120d08','#ffaa3c'],['glow','Album glow','#3a2a50','#d2557a']];
+const swatch=(b,a)=>`background:linear-gradient(135deg,${b} 50%,${a} 50%)`;
+function setTheme(id){
+  const t=THEMES.find(x=>x[0]===id)||THEMES[0];
+  if(t[0]==='harbour') delete document.documentElement.dataset.th; else document.documentElement.dataset.th=t[0];
+  $('thName').textContent=t[1]; $('thSw').style.cssText=swatch(t[2],t[3]);
+  $('thMenu').innerHTML=THEMES.map(x=>`<button role="option" data-th="${x[0]}" aria-selected="${x[0]===t[0]}"><i class="sw" style="${swatch(x[2],x[3])}"></i>${x[1]}</button>`).join('');
+  try{localStorage.setItem('scenerez-theme',t[0])}catch(e){}
+}
+$('thBtn').onclick=e=>{e.stopPropagation();const m=$('thMenu');m.classList.toggle('show');$('thBtn').setAttribute('aria-expanded',m.classList.contains('show'))};
+$('thMenu').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
+document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false')});
+let saved='harbour'; try{saved=localStorage.getItem('scenerez-theme')||'harbour'}catch(e){}
+setTheme(saved);
+
+render();
+}
+</script>
+</body>
+</html>
