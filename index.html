@@ -210,6 +210,32 @@ const S = {
   tab:'s', q:'', page:{s:1,g:1,q:1}, per:8, mode:'one', access:'owner', pin:'1234', name:'Boat rezzer'
 };
 const $ = id => document.getElementById(id);
+/* ---- live link to the rezzer: replies are loaded as scripts (?a=...&cb=...) ---- */
+const U = new URLSearchParams(location.search).get('u');
+const LIVE = !!U;
+let reqN = 0;
+function ask(a, done, fail){
+  const cb = '_sr' + (++reqN), sc = document.createElement('script');
+  let ok = false;
+  window[cb] = d => { ok = true; delete window[cb]; sc.remove(); done(d); };
+  sc.onerror = () => { delete window[cb]; sc.remove(); if(fail) fail(); };
+  setTimeout(()=>{ if(!ok && window[cb]){ delete window[cb]; sc.remove(); if(fail) fail(); } }, 8000);
+  sc.src = U.replace(/\/$/,'') + '/?a=' + a + '&cb=' + cb + '&t=' + Date.now();
+  document.head.appendChild(sc);
+}
+let reachable = true;
+function load(){
+  ask('list', d => {
+    S.ver = d.v; S.name = d.name || 'SceneRez'; S.mode = d.mode || 'all';
+    S.entries = (d.items||[]).map(([n,g,st,w]) => ({n, g, st, warn: !!w}));
+    if(!reachable){ reachable = true; toast('Connected to the rezzer'); }
+    render();
+  }, () => { if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
+}
+function poll(){
+  ask('v', d => { if(d.v !== S.ver) load(); else if(!reachable){ reachable = true; toast('Connected to the rezzer'); } },
+    () => { if(reachable){ reachable = false; toast("Can't reach the rezzer – retrying…"); } });
+}
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast = (t)=>{const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2600)};
 
@@ -260,6 +286,7 @@ function marquee(){
 $('rows').addEventListener('click', ev=>{
   const r=ev.target.closest('.row'); if(!r) return;
   const e=S.entries[+r.dataset.i];
+  if(LIVE){ toast('Rezzing from the screen comes in the next step'); return; }
   if(e.warn){ toast(`Can't rez ${e.n}: the original is still in world. Delete it first.`); return; }
   r.classList.add('busy');
   setTimeout(()=>{                                  // preview: pretend the rezzer answered
@@ -282,7 +309,7 @@ addEventListener('resize',()=>requestAnimationFrame(marquee));
 let typed='';
 $('pad').innerHTML=['1','2','3','4','5','6','7','8','9','✕','0','⌫'].map(k=>`<button data-k="${k}">${k}</button>`).join('');
 function dots(){ [...$('dots').children].forEach((d,i)=>d.classList.toggle('f',i<typed.length)) }
-$('gearBtn').onclick=()=>{typed='';dots();$('pinOv').classList.add('show')};
+$('gearBtn').onclick=()=>{ if(LIVE){ toast('Settings come in a later step'); return; } typed='';dots();$('pinOv').classList.add('show')};
 $('pad').addEventListener('click',ev=>{
   const k=ev.target.dataset.k; if(!k) return;
   if(k==='✕'){ $('pinOv').classList.remove('show'); return; }
@@ -360,6 +387,10 @@ function setTheme(id){
 $('thBtn').onclick=e=>{e.stopPropagation();const m=$('thMenu');m.classList.toggle('show');$('thBtn').setAttribute('aria-expanded',m.classList.contains('show'))};
 $('thMenu').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;setTheme(b.dataset.th);$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false');toast('Theme: '+b.textContent)});
 document.addEventListener('click',()=>{$('thMenu').classList.remove('show');$('thBtn').setAttribute('aria-expanded','false')});
+if(LIVE){
+  S.entries = []; $('sampleNote').textContent = ''; S.ver = -1;
+  load(); setInterval(poll, 3000);
+}
 let saved='harbour'; try{saved=localStorage.getItem('scenerez-theme')||'harbour'}catch(e){}
 setTheme(saved);
 
